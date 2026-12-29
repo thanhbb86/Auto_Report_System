@@ -21,6 +21,7 @@
     subtabs: { cv1: 'bao_cao_1', cv2: 'thuy_van', cv3: 'cv3_1', cv4: 'khung_0730' },
     dashSearch: '',
     dashFilter: 'all',
+    dashSignature: '',
     selectedDashId: null,
     logIndex: 0,
     logs: [],
@@ -283,7 +284,7 @@
     root.querySelectorAll('[data-filter]').forEach((b) => {
       b.addEventListener('click', () => { state.dashFilter = b.getAttribute('data-filter'); renderDashboard(root); });
     });
-    document.getElementById('btn-dash-refresh').addEventListener('click', refreshDashboard);
+    document.getElementById('btn-dash-refresh').addEventListener('click', () => refreshDashboard(true));
     document.getElementById('btn-dash-check-all').addEventListener('click', async () => {
       const res = await api().check_all_data();
       toast(res.message || 'Đang kiểm tra toàn bộ số liệu...', 'info');
@@ -1376,17 +1377,22 @@
     }
   }
 
-  async function refreshDashboard() {
+  async function refreshDashboard(forceRender = false) {
     if (!api()) return;
     const res = await api().get_dashboard_state();
     if (!res) return;
+    const nextSig = JSON.stringify(res.dashboard || {});
+    const changed = nextSig !== state.dashSignature;
+    state.dashSignature = nextSig;
     state.dashboard = res.dashboard;
     const schedTxt = document.getElementById('sched-status-text');
     if (schedTxt) schedTxt.textContent = `Lập lịch nền (${res.total_scheduled_jobs || 0} mốc giờ)`;
     if (res.pending_alerts && res.pending_alerts.length > 0 && !state.activeAlert) {
       showPreAlertModal(res.pending_alerts[0]);
     }
-    if (state.page === 'dashboard') renderDashboard(document.getElementById('workspace-root'));
+    if (state.page === 'dashboard' && (changed || forceRender)) {
+      renderDashboard(document.getElementById('workspace-root'));
+    }
   }
 
   async function pollLogs() {
@@ -1638,9 +1644,17 @@
 
     if (!state.authenticated) openLoginModal(false);
 
-    await pollLogs();
-    setInterval(pollLogs, 900);
-    setInterval(refreshDashboard, 5000);
+    // Non-overlapping polling loops (không chồng chéo IPC nếu cầu nối đang bận)
+    const runLogPollLoop = async () => {
+      try { await pollLogs(); } catch (_) {}
+      setTimeout(runLogPollLoop, 1200);
+    };
+    const runDashPollLoop = async () => {
+      try { await refreshDashboard(false); } catch (_) {}
+      setTimeout(runDashPollLoop, 5000);
+    };
+    runLogPollLoop();
+    setTimeout(runDashPollLoop, 5000);
   }
 
   window.addEventListener('pywebviewready', initApp);

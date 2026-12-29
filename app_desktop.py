@@ -2,7 +2,6 @@ import collections
 import ctypes
 import json
 import os
-import shutil
 import sys
 import threading
 import time
@@ -65,7 +64,7 @@ from version import APP_INTERNAL_NAME, APP_NAME, APP_VERSION, DEFAULT_GITHUB_REL
 from webform_filler import WebFormFiller
 from zalo_sender import ZaloReportSender
 
-# Định nghĩa 4 nhóm — 12 công việc con (Đã xóa CV3.4, đã thêm CV4.3)
+# Định nghĩa 4 nhóm công việc (Đã xóa CV3.4, đã thêm CV4.3, ẩn CV1.3 theo cờ hidden)
 DASHBOARD_SCHEMA = [
     {
         "group_key": "cv1",
@@ -195,12 +194,13 @@ _STDOUT_ROUTER = ThreadLocalLogRouter(sys.stdout)
 sys.stdout = _STDOUT_ROUTER
 
 
+# @FIXED [29-12-2026]: Toàn bộ thuộc tính nội bộ trên DesktopAPI (đặc biệt _window, _tray_icon, _config) BẮT BUỘC đặt tiền tố '_' để pywebview 6.x inject_pywebview không quét đệ quy vào webview.Window.height gây treo/deadlock lúc khởi động - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
 class DesktopAPI:
     def __init__(self):
         ensure_runtime_layout()
-        self.data_dir = str(get_data_dir())
-        self.window: Optional[webview.Window] = None
-        self.tray_icon = None
+        self._data_dir = str(get_data_dir())
+        self._window: Optional[webview.Window] = None
+        self._tray_icon = None
         self._stop_event = threading.Event()
         self._cfg_lock = threading.Lock()
         self._sched_lock = threading.Lock()
@@ -216,16 +216,16 @@ class DesktopAPI:
         self._embedded_sched = schedule.Scheduler()
         self._total_scheduled_jobs = 0
 
-        self.config = self._load_and_normalize_config()
-        app_set = self.config.setdefault("app_settings", {})
-        self.current_role = app_set.get("last_role", "Admin")
-        if self.current_role not in auth_manager.VALID_ROLES:
-            self.current_role = "Admin"
-        self.authenticated = bool(app_set.get("remember_login", False)) or ("--no-login" in sys.argv)
+        self._config = self._load_and_normalize_config()
+        app_set = self._config.setdefault("app_settings", {})
+        self._current_role = app_set.get("last_role", "Admin")
+        if self._current_role not in auth_manager.VALID_ROLES:
+            self._current_role = "Admin"
+        self._authenticated = bool(app_set.get("remember_login", False)) or ("--no-login" in sys.argv)
 
         self._reload_scheduler()
         self._start_background_scheduler()
-        self.log(f"[✓] Khởi động {APP_NAME} v{APP_VERSION} — DATA_DIR: {self.data_dir}")
+        self._log(f"[✓] Khởi động {APP_NAME} v{APP_VERSION} — DATA_DIR: {self._data_dir}")
 
     def _load_and_normalize_config(self) -> dict:
         cfg_path = get_config_path()
@@ -286,9 +286,9 @@ class DesktopAPI:
 
     def _save_config_atomic(self):
         with self._cfg_lock:
-            atomic_write_json(get_config_path(), self.config)
+            atomic_write_json(get_config_path(), self._config)
 
-    def log(self, message: str):
+    def _log(self, message: str):
         ts = datetime.now().strftime("%H:%M:%S")
         line = f"[{ts}] {message}"
         with self._log_lock:
@@ -297,39 +297,47 @@ class DesktopAPI:
 
     def _run_in_worker(self, fn):
         def _target():
-            _STDOUT_ROUTER.set_callback(self.log)
+            _STDOUT_ROUTER.set_callback(self._log)
             try:
                 fn()
             except Exception as ex:
-                self.log(f"[X] Lỗi tiến trình nền: {ex}")
+                self._log(f"[X] Lỗi tiến trình nền: {ex}")
             finally:
                 _STDOUT_ROUTER.flush()
                 _STDOUT_ROUTER.clear_callback()
 
         threading.Thread(target=_target, daemon=True).start()
 
+    # @FIXED [29-12-2026]: Bọc các job lịch chạy vào luồng worker bất đồng bộ và nhả _sched_lock trước khi chạy để không khóa giao diện khi đến giờ báo cáo - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
     def _reload_scheduler(self):
         with self._sched_lock:
             self._total_scheduled_jobs = register_all_schedules(
-                self._embedded_sched, self.config, log_fn=lambda *_: None, verbose=False
+                self._embedded_sched, self._config, log_fn=lambda *_: None, verbose=False
             )
+            for job in self._embedded_sched.jobs:
+                orig_fn = job.job_func
+                job.job_func = lambda f=orig_fn: self._run_in_worker(f)
 
     def _start_background_scheduler(self):
         def _loop():
+            # Đợi 2s ban đầu để WebView2 khởi tạo xong hoàn toàn trước khi quét nền
+            if self._stop_event.wait(2.0):
+                return
             while not self._stop_event.is_set():
                 try:
                     if not is_external_daemon_alive(max_age_sec=20.0):
                         with self._sched_lock:
+                            # Mỗi job đã được bọc _run_in_worker nên trả về ngay trong <1ms, không khóa _sched_lock
                             self._embedded_sched.run_pending()
                     self._scan_pre_alerts()
                 except Exception as ex:
-                    self.log(f"[!] Lỗi bộ lập lịch ngầm: {ex}")
+                    self._log(f"[!] Lỗi bộ lập lịch ngầm: {ex}")
                 self._stop_event.wait(5.0)
 
         threading.Thread(target=_loop, daemon=True).start()
 
     def _scan_pre_alerts(self):
-        app_set = self.config.get("app_settings", {})
+        app_set = self._config.get("app_settings", {})
         if not app_set.get("pre_alert_enabled", True):
             return
         try:
@@ -342,7 +350,7 @@ class DesktopAPI:
         self._alerted_today = {k for k in self._alerted_today if k.startswith(today_str)}
 
         for grp in DASHBOARD_SCHEMA:
-            sec = self.config.get(grp["cfg_section"], {})
+            sec = self._config.get(grp["cfg_section"], {})
             if not sec.get("auto_enabled", True):
                 continue
             tasks = sec.get("tasks", {})
@@ -373,23 +381,23 @@ class DesktopAPI:
                                 "remaining_mins": rem,
                             }
                             self._pending_alerts.append(alert_obj)
-                            self.log(f"[⚠️] Sắp đến giờ chạy [{sub['name']}] lúc {tm_clean} (còn ~{rem} phút)!")
-                            self.notify("Sắp đến giờ báo cáo", f"{sub['name']} lúc {tm_clean} (còn ~{rem} phút)")
+                            self._log(f"[⚠️] Sắp đến giờ chạy [{sub['name']}] lúc {tm_clean} (còn ~{rem} phút)!")
+                            self._notify("Sắp đến giờ báo cáo", f"{sub['name']} lúc {tm_clean} (còn ~{rem} phút)")
 
-    def notify(self, title: str, message: str, is_error: bool = False):
-        app_set = self.config.get("app_settings", {})
+    def _notify(self, title: str, message: str, is_error: bool = False):
+        app_set = self._config.get("app_settings", {})
         if is_error and not app_set.get("notify_on_error", True):
             return
         if not is_error and not app_set.get("notify_on_success", True):
             return
-        if HAS_PYSTRAY and self.tray_icon and hasattr(self.tray_icon, "notify"):
+        if HAS_PYSTRAY and self._tray_icon and hasattr(self._tray_icon, "notify"):
             try:
-                self.tray_icon.notify(message, title)
+                self._tray_icon.notify(message, title)
             except Exception:
                 pass
 
     def _get_creds_status(self) -> dict:
-        raw_path = self.config.get("email_config", {}).get("credentials_file", "")
+        raw_path = self._config.get("email_config", {}).get("credentials_file", "")
         cpath = resolve_credentials_path(raw_path)
         if cpath.exists():
             data = read_json_safe(cpath, {})
@@ -403,7 +411,7 @@ class DesktopAPI:
             return self._data_cache[ck]
 
         if group_key == "cv1":
-            t = self.config.get("email_config", {}).get("tasks", {}).get(sub_key, {})
+            t = self._config.get("email_config", {}).get("tasks", {}).get(sub_key, {})
             if t.get("source_mode") == "google_drive" and t.get("google_drive_folder_url"):
                 return (True, "Sẵn sàng", "Liên kết Google Drive")
             if t.get("local_file_path") and os.path.exists(t["local_file_path"]):
@@ -411,7 +419,7 @@ class DesktopAPI:
             return (False, "Chưa sẵn sàng", "Chưa cấu hình nguồn file")
 
         if group_key == "cv2":
-            t = self.config.get("nsmo_config", {}).get("tasks", {}).get(sub_key, {})
+            t = self._config.get("nsmo_config", {}).get("tasks", {}).get(sub_key, {})
             if t.get("source_mode") == "google_drive" and (t.get("google_drive_folder_url") or t.get("google_drive_url")):
                 return (True, "Sẵn sàng", "Liên kết Google Drive")
             if t.get("local_file_path") and os.path.exists(t["local_file_path"]):
@@ -419,7 +427,7 @@ class DesktopAPI:
             return (False, "Chưa sẵn sàng", "Chưa cấu hình file mẫu")
 
         if group_key == "cv3":
-            t = self.config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
+            t = self._config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
             if t.get("source_mode") == "google_drive" and (t.get("google_drive_folder_url") or t.get("google_drive_url")):
                 return (True, "Sẵn sàng", f"Google Drive ({t.get('sheet_name', '')})")
             if t.get("local_file_path") and os.path.exists(t["local_file_path"]):
@@ -427,7 +435,7 @@ class DesktopAPI:
             return (False, "Chưa sẵn sàng", "Chưa kết nối nguồn số liệu")
 
         if group_key == "cv4":
-            zc = self.config.get("zalo_config", {})
+            zc = self._config.get("zalo_config", {})
             t = zc.get("tasks", {}).get(sub_key, {})
             if sub_key == "chot_cong_to":
                 sid = t.get("google_sheet_id") or t.get("google_drive_url")
@@ -455,7 +463,7 @@ class DesktopAPI:
 
         for grp in DASHBOARD_SCHEMA:
             g_key = grp["group_key"]
-            sec = self.config.get(grp["cfg_section"], {})
+            sec = self._config.get(grp["cfg_section"], {})
             p_on = bool(sec.get("auto_enabled", True))
             tasks = sec.get("tasks", {})
             rows = []
@@ -542,6 +550,52 @@ class DesktopAPI:
             "groups": groups_out,
         }
 
+    def _emit_js(self, script: str):
+        win = self._window
+        if win:
+            def _do():
+                try:
+                    win.evaluate_js(script)
+                except Exception:
+                    pass
+            threading.Thread(target=_do, daemon=True).start()
+
+    def _restore_from_tray(self, icon=None, item=None):
+        if self._window:
+            try:
+                self._window.show()
+                self._window.restore()
+            except Exception:
+                pass
+
+    def _setup_tray(self):
+        if not HAS_PYSTRAY or self._tray_icon is not None:
+            return
+
+        def _make_img():
+            logo = get_asset_path("app_logo.png")
+            if logo.exists():
+                try:
+                    return Image.open(logo).resize((64, 64), Image.Resampling.LANCZOS)
+                except Exception:
+                    pass
+            img = Image.new("RGBA", (64, 64), (15, 23, 42, 255))
+            d = ImageDraw.Draw(img)
+            d.rounded_rectangle([8, 8, 56, 56], radius=10, fill=(34, 197, 94, 255))
+            return img
+
+        try:
+            menu = pystray.Menu(
+                pystray.MenuItem("Mo BHPP Report Auto", self._restore_from_tray, default=True),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Thoat hoan toan ung dung", self.quit_app),
+            )
+            self._tray_icon = pystray.Icon(APP_INTERNAL_NAME, _make_img(), f"{APP_NAME} v{APP_VERSION}", menu=menu)
+            # Chạy trên luồng daemon để đảm bảo tiến trình luôn thoát sạch khi đóng ứng dụng
+            threading.Thread(target=self._tray_icon.run, daemon=True).start()
+        except Exception as ex:
+            self._log(f"[!] Không thể khởi tạo biểu tượng khay hệ thống: {ex}")
+
     # ======================== JS-BRIDGE PUBLIC METHODS ========================
 
     def get_initial_state(self) -> dict:
@@ -550,14 +604,14 @@ class DesktopAPI:
         return {
             "version": APP_VERSION,
             "build_info": get_build_info(),
-            "data_dir": self.data_dir,
+            "data_dir": self._data_dir,
             "is_frozen": is_frozen(),
-            "authenticated": self.authenticated,
-            "role": self.current_role,
-            "role_meta": auth_manager.ROLE_METADATA.get(self.current_role),
+            "authenticated": self._authenticated,
+            "role": self._current_role,
+            "role_meta": auth_manager.ROLE_METADATA.get(self._current_role),
             "roles": auth_manager.get_roles_metadata(),
-            "theme": self.config.get("app_settings", {}).get("theme", "dark"),
-            "config": self.config,
+            "theme": self._config.get("app_settings", {}).get("theme", "dark"),
+            "config": self._config,
             "dashboard": self._build_dashboard_payload(),
             "creds_status": self._get_creds_status(),
             "autostart_os": get_windows_autostart(),
@@ -565,76 +619,76 @@ class DesktopAPI:
         }
 
     def login(self, role: str, password: str, remember: bool = False) -> dict:
-        ok, msg = auth_manager.verify_login(self.config, role, password)
+        ok, msg = auth_manager.verify_login(self._config, role, password)
         if not ok:
             return {"ok": False, "message": msg}
-        self.current_role = role
-        self.authenticated = True
-        app_set = self.config.setdefault("app_settings", {})
+        self._current_role = role
+        self._authenticated = True
+        app_set = self._config.setdefault("app_settings", {})
         app_set["last_role"] = role
         app_set["remember_login"] = bool(remember)
         self._save_config_atomic()
-        self.log(f"[✓] Đăng nhập thành công: {auth_manager.ROLE_METADATA[role]['title']}")
+        self._log(f"[✓] Đăng nhập thành công: {auth_manager.ROLE_METADATA[role]['title']}")
         return {
             "ok": True,
             "message": msg,
-            "role": self.current_role,
+            "role": self._current_role,
             "role_meta": auth_manager.ROLE_METADATA[role],
         }
 
     def change_password(self, target_role: str, new_password: str, current_password: str = "") -> dict:
         ok, msg = auth_manager.change_password(
-            self.config, self.current_role, target_role, new_password, current_password=current_password
+            self._config, self._current_role, target_role, new_password, current_password=current_password
         )
         if ok:
             self._save_config_atomic()
-            self.log(f"[✓] Admin đã cập nhật mật khẩu tài khoản {target_role}.")
+            self._log(f"[✓] Admin đã cập nhật mật khẩu tài khoản {target_role}.")
         return {"ok": ok, "message": msg}
 
     def save_config(self, incoming: dict) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_tasks"):
+        if not auth_manager.has_permission(self._current_role, "manage_tasks"):
             return {"ok": False, "message": "Bạn không có quyền lưu cấu hình!"}
 
         # Cưỡng chế RBAC ở phía backend: Operater chỉ được lưu phần CV1..CV4 (khóa Drive API, app_settings, auth_config)
         allowed_sections = ("email_config", "nsmo_config", "webform_config", "zalo_config")
         for sec in allowed_sections:
             if sec in incoming and isinstance(incoming[sec], dict):
-                old_creds = self.config.get(sec, {}).get("credentials_file", "credentials.json")
-                self.config[sec] = incoming[sec]
-                if not auth_manager.has_permission(self.current_role, "manage_drive_api"):
-                    self.config[sec]["credentials_file"] = old_creds
+                old_creds = self._config.get(sec, {}).get("credentials_file", "credentials.json")
+                self._config[sec] = incoming[sec]
+                if not auth_manager.has_permission(self._current_role, "manage_drive_api"):
+                    self._config[sec]["credentials_file"] = old_creds
 
         # Xóa sạch cv3_4 phòng trường hợp payload cũ gửi lên và chuẩn hóa Zalo PC
-        self.config.setdefault("webform_config", {}).setdefault("tasks", {}).pop("cv3_4", None)
-        self.config.setdefault("zalo_config", {})["send_method"] = "zalo_pc"
+        self._config.setdefault("webform_config", {}).setdefault("tasks", {}).pop("cv3_4", None)
+        self._config.setdefault("zalo_config", {})["send_method"] = "zalo_pc"
 
         self._save_config_atomic()
         self._reload_scheduler()
-        self.log("[✓] Đã lưu cấu hình hệ thống an toàn (Atomic Write) và đồng bộ lịch chạy.")
+        self._log("[✓] Đã lưu cấu hình hệ thống an toàn (Atomic Write) và đồng bộ lịch chạy.")
         return {"ok": True, "message": "Đã lưu cấu hình thành công!", "dashboard": self._build_dashboard_payload()}
 
     def toggle_group_auto(self, group_key: str, enabled: bool) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_tasks"):
+        if not auth_manager.has_permission(self._current_role, "manage_tasks"):
             return {"ok": False, "message": "Không có quyền thay đổi chế độ tự động."}
         sec_map = {"cv1": "email_config", "cv2": "nsmo_config", "cv3": "webform_config", "cv4": "zalo_config"}
         sec_name = sec_map.get(group_key)
         if not sec_name:
             return {"ok": False, "message": "Nhóm công việc không hợp lệ."}
-        self.config.setdefault(sec_name, {})["auto_enabled"] = bool(enabled)
+        self._config.setdefault(sec_name, {})["auto_enabled"] = bool(enabled)
         self._save_config_atomic()
         self._reload_scheduler()
         st = "BẬT" if enabled else "TẮT"
-        self.log(f"[✓] Đã {st} chế độ tự động cho nhóm {group_key.upper()}.")
+        self._log(f"[✓] Đã {st} chế độ tự động cho nhóm {group_key.upper()}.")
         return {"ok": True, "message": f"Đã {st} tự động nhóm {group_key.upper()}.", "dashboard": self._build_dashboard_payload()}
 
     def toggle_subtask_auto(self, group_key: str, sub_key: str, enabled: bool) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_tasks"):
+        if not auth_manager.has_permission(self._current_role, "manage_tasks"):
             return {"ok": False, "message": "Không có quyền thay đổi chế độ tự động."}
         sec_map = {"cv1": "email_config", "cv2": "nsmo_config", "cv3": "webform_config", "cv4": "zalo_config"}
         sec_name = sec_map.get(group_key)
         if not sec_name:
             return {"ok": False, "message": "Nhóm không hợp lệ."}
-        sec = self.config.setdefault(sec_name, {})
+        sec = self._config.setdefault(sec_name, {})
         tasks = sec.setdefault("tasks", {})
         if sub_key not in tasks:
             return {"ok": False, "message": "Công việc con không tồn tại."}
@@ -645,7 +699,7 @@ class DesktopAPI:
         self._save_config_atomic()
         self._reload_scheduler()
         st = "BẬT" if enabled else "TẮT"
-        self.log(f"[✓] Đã {st} chế độ tự động cho {group_key.upper()}:{sub_key}.")
+        self._log(f"[✓] Đã {st} chế độ tự động cho {group_key.upper()}:{sub_key}.")
         return {"ok": True, "message": f"Đã {st} tự động cho mục chọn.", "dashboard": self._build_dashboard_payload()}
 
     def get_dashboard_state(self) -> dict:
@@ -678,49 +732,49 @@ class DesktopAPI:
         return {"ok": True}
 
     def _deep_check_single(self, group_key: str, sub_key: str) -> tuple:
-        creds_path = str(resolve_credentials_path(self.config.get("email_config", {}).get("credentials_file", "")))
+        creds_path = str(resolve_credentials_path(self._config.get("email_config", {}).get("credentials_file", "")))
         if group_key == "cv1":
-            sender = EmailSender(self.config, self.data_dir)
+            sender = EmailSender(self._config, self._data_dir)
             valid, paths, subj, _, rcps, summaries, errs = sender.prepare_email_task_files(sub_key)
-            self.log(f" -> [CV1:{sub_key}] Tiêu đề: {subj} | Người nhận: {', '.join(rcps)}")
+            self._log(f" -> [CV1:{sub_key}] Tiêu đề: {subj} | Người nhận: {', '.join(rcps)}")
             for s in summaries:
-                self.log(f"    + {s}")
+                self._log(f"    + {s}")
             if valid:
                 return (True, "Sẵn sàng", f"Đủ {len(paths)} file hợp lệ")
             for e in errs:
-                self.log(f"    [X] {e}")
+                self._log(f"    [X] {e}")
             return (False, "Chưa sẵn sàng", errs[0] if errs else "Thiếu file")
 
         if group_key == "cv2":
-            checker = NSMODataChecker(self.data_dir, creds_path)
-            t_cfg = self.config.get("nsmo_config", {}).get("tasks", {}).get(sub_key, {})
+            checker = NSMODataChecker(self._data_dir, creds_path)
+            t_cfg = self._config.get("nsmo_config", {}).get("tasks", {}).get(sub_key, {})
             valid, _, summary, errs = checker.prepare_and_validate(sub_key, t_cfg, custom_creds_path=creds_path)
-            self.log(f" -> [CV2:{sub_key}] Tóm tắt: {summary}")
+            self._log(f" -> [CV2:{sub_key}] Tóm tắt: {summary}")
             if valid:
                 return (True, "Sẵn sàng", "Số liệu đầy đủ 100%")
             for e in errs:
-                self.log(f"    [X] {e}")
+                self._log(f"    [X] {e}")
             return (False, "Chưa sẵn sàng", errs[0] if errs else "Lỗi số liệu")
 
         if group_key == "cv3":
-            filler = WebFormFiller(self.config, self.data_dir)
-            t_cfg = self.config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
+            filler = WebFormFiller(self._config, self._data_dir)
+            t_cfg = self._config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
             valid, _, _, summary, errs = filler.prepare_and_validate_task(sub_key, t_cfg, custom_creds_path=creds_path)
-            self.log(f" -> [CV3:{sub_key}] Tóm tắt: {summary}")
+            self._log(f" -> [CV3:{sub_key}] Tóm tắt: {summary}")
             if valid:
                 return (True, "Sẵn sàng", "Chỉ tiêu thủy văn hợp lệ")
             for e in errs:
-                self.log(f"    [X] {e}")
+                self._log(f"    [X] {e}")
             return (False, "Chưa sẵn sàng", errs[0] if errs else "Lỗi số liệu")
 
         if group_key == "cv4":
-            sender = ZaloReportSender(self.config, self.data_dir)
-            t_cfg = self.config.get("zalo_config", {}).get("tasks", {}).get(sub_key, {})
+            sender = ZaloReportSender(self._config, self._data_dir)
+            t_cfg = self._config.get("zalo_config", {}).get("tasks", {}).get(sub_key, {})
             if sub_key == "chot_cong_to":
                 ready, fpath, msg, summary, warns = sender.prepare_cv4_3_file_and_message(t_cfg, custom_creds_path=creds_path)
                 pv = f"[File Excel đính kèm]: {os.path.basename(fpath)} ({summary.get('Dung lượng', '')})\n[Sheet]: {summary.get('Danh sách Sheet', '')}\n[Người nhận]: {summary.get('Người nhận / Nhóm Zalo', '')}\n\n[Nội dung tin nhắn]:\n{msg}"
                 self._zalo_previews[sub_key] = pv
-                self.log(f" -> [CV4:4.3] {pv}")
+                self._log(f" -> [CV4:4.3] {pv}")
                 if ready:
                     return (True, "Sẵn sàng", f"Excel: {os.path.basename(fpath)}")
                 return (False, "Chưa sẵn sàng", warns[0] if warns else "Lỗi file Excel")
@@ -730,7 +784,7 @@ class DesktopAPI:
                 if warns:
                     pv += "\n\n[Lưu ý]:\n- " + "\n- ".join(warns)
                 self._zalo_previews[sub_key] = pv
-                self.log(f" -> [CV4:{sub_key}] {msg}")
+                self._log(f" -> [CV4:{sub_key}] {msg}")
                 if ready:
                     return (True, "Sẵn sàng", "Đã trích xuất đủ số liệu")
                 return (False, "Chưa sẵn sàng", warns[0] if warns else "Thiếu số liệu")
@@ -739,10 +793,10 @@ class DesktopAPI:
 
     def check_all_data(self) -> dict:
         def _job():
-            self.log("=" * 60)
-            self.log("[*] BẮT ĐẦU KIỂM TRA SÂU TOÀN BỘ CÔNG VIỆC HIỆN HÀNH...")
+            self._log("=" * 60)
+            self._log("[*] BẮT ĐẦU KIỂM TRA SÂU TOÀN BỘ CÔNG VIỆC HIỆN HÀNH...")
             for grp in DASHBOARD_SCHEMA:
-                tasks_cfg = self.config.get(grp["cfg_section"], {}).get("tasks", {})
+                tasks_cfg = self._config.get(grp["cfg_section"], {}).get("tasks", {})
                 for sub in grp["subtasks"]:
                     if tasks_cfg.get(sub["sub_key"], {}).get("hidden", False):
                         continue
@@ -750,54 +804,54 @@ class DesktopAPI:
                     try:
                         res = self._deep_check_single(grp["group_key"], sub["sub_key"])
                         self._data_cache[ck] = res
-                        self.log(f"  [{'✓' if res[0] else '!'}] {sub['name']}: {res[1]} — {res[2]}")
+                        self._log(f"  [{'✓' if res[0] else '!'}] {sub['name']}: {res[1]} — {res[2]}")
                     except Exception as ex:
                         self._data_cache[ck] = (False, "Chưa sẵn sàng", str(ex))
-                        self.log(f"  [X] {sub['name']}: Lỗi — {ex}")
-            self.log("[✓] HOÀN TẤT KIỂM TRA TOÀN BỘ SỐ LIỆU!")
-            self.log("=" * 60)
+                        self._log(f"  [X] {sub['name']}: Lỗi — {ex}")
+            self._log("[✓] HOÀN TẤT KIỂM TRA TOÀN BỘ SỐ LIỆU!")
+            self._log("=" * 60)
 
         self._run_in_worker(_job)
-        return {"ok": True, "message": "Đang chạy kiểm tra sâu toàn bộ 12 công việc..."}
+        return {"ok": True, "message": "Đang chạy kiểm tra sâu toàn bộ công việc..."}
 
     def check_task(self, group_key: str, sub_key: str) -> dict:
         def _job():
             ck = f"{group_key}:{sub_key}"
-            self.log(f"[*] Đang kiểm tra số liệu {group_key.upper()}:{sub_key}...")
+            self._log(f"[*] Đang kiểm tra số liệu {group_key.upper()}:{sub_key}...")
             try:
                 res = self._deep_check_single(group_key, sub_key)
                 self._data_cache[ck] = res
-                self.log(f"[{'✓' if res[0] else '!'}] Kết quả {group_key.upper()}:{sub_key}: {res[1]} — {res[2]}")
+                self._log(f"[{'✓' if res[0] else '!'}] Kết quả {group_key.upper()}:{sub_key}: {res[1]} — {res[2]}")
             except Exception as ex:
                 self._data_cache[ck] = (False, "Chưa sẵn sàng", str(ex))
-                self.log(f"[X] Lỗi kiểm tra {group_key.upper()}:{sub_key}: {ex}")
+                self._log(f"[X] Lỗi kiểm tra {group_key.upper()}:{sub_key}: {ex}")
 
         self._run_in_worker(_job)
         return {"ok": True, "message": f"Đang kiểm tra số liệu {group_key.upper()}:{sub_key}..."}
 
     def run_task(self, group_key: str, sub_key: str) -> dict:
         def _job():
-            self.log(f"[*] Bắt đầu thực thi ngay {group_key.upper()}:{sub_key}...")
+            self._log(f"[*] Bắt đầu thực thi ngay {group_key.upper()}:{sub_key}...")
             try:
                 if group_key == "cv1":
-                    EmailSender(self.config, self.data_dir).run_email_task(sub_key)
+                    EmailSender(self._config, self._data_dir).run_email_task(sub_key)
                     svc_record_task_status("cv1", sub_key, True, "Gửi email thành công qua OWA Chrome")
                 elif group_key == "cv2":
-                    NSMOUploader(self.config, self.data_dir).run_task(sub_key)
+                    NSMOUploader(self._config, self._data_dir).run_task(sub_key)
                     svc_record_task_status("cv2", sub_key, True, "Upload NSMO thành công")
                 elif group_key == "cv3":
-                    t_cfg = self.config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
-                    WebFormFiller(self.config, self.data_dir).run_task(sub_key, override_time=t_cfg.get("test_measurement_time"))
+                    t_cfg = self._config.get("webform_config", {}).get("tasks", {}).get(sub_key, {})
+                    WebFormFiller(self._config, self._data_dir).run_task(sub_key, override_time=t_cfg.get("test_measurement_time"))
                     svc_record_task_status("cv3", sub_key, True, "Điền Web Form thành công")
                 elif group_key == "cv4":
-                    ZaloReportSender(self.config, self.data_dir).run_zalo_task(sub_key)
+                    ZaloReportSender(self._config, self._data_dir).run_zalo_task(sub_key)
                     svc_record_task_status("cv4", sub_key, True, "Gửi báo cáo Zalo thành công")
-                self.log(f"[✓] HOÀN THÀNH {group_key.upper()}:{sub_key}!")
-                self.notify("BHPP Report Auto", f"Hoàn thành thành công: {group_key.upper()} ({sub_key})")
+                self._log(f"[✓] HOÀN THÀNH {group_key.upper()}:{sub_key}!")
+                self._notify("BHPP Report Auto", f"Hoàn thành thành công: {group_key.upper()} ({sub_key})")
             except Exception as ex:
                 svc_record_task_status(group_key, sub_key, False, f"Lỗi: {ex}")
-                self.log(f"[X] LỖI THỰC THI {group_key.upper()}:{sub_key}: {ex}")
-                self.notify("BHPP Report Auto — Lỗi", f"{group_key.upper()} ({sub_key}): {ex}", is_error=True)
+                self._log(f"[X] LỖI THỰC THI {group_key.upper()}:{sub_key}: {ex}")
+                self._notify("BHPP Report Auto — Lỗi", f"{group_key.upper()} ({sub_key}): {ex}", is_error=True)
 
         self._run_in_worker(_job)
         return {"ok": True, "message": f"Đang chạy {group_key.upper()}:{sub_key} trên luồng nền..."}
@@ -806,21 +860,21 @@ class DesktopAPI:
         return {"ok": True, "preview": self._zalo_previews.get(slot_key, "")}
 
     def browse_path(self, kind: str = "folder") -> dict:
-        if not self.window:
+        if not self._window:
             return {"ok": False, "path": ""}
         try:
             if kind == "folder":
-                res = self.window.create_file_dialog(webview.FileDialog.FOLDER)
+                res = self._window.create_file_dialog(webview.FileDialog.FOLDER)
             elif kind == "excel":
-                res = self.window.create_file_dialog(
+                res = self._window.create_file_dialog(
                     webview.FileDialog.OPEN, file_types=("Excel Files (*.xlsx;*.xls)", "All files (*.*)")
                 )
             elif kind == "exe":
-                res = self.window.create_file_dialog(
+                res = self._window.create_file_dialog(
                     webview.FileDialog.OPEN, file_types=("Executable (*.exe)", "All files (*.*)")
                 )
             else:
-                res = self.window.create_file_dialog(
+                res = self._window.create_file_dialog(
                     webview.FileDialog.OPEN, file_types=("JSON Files (*.json)", "All files (*.*)")
                 )
             if res and len(res) > 0:
@@ -830,7 +884,7 @@ class DesktopAPI:
             return {"ok": False, "path": "", "message": str(ex)}
 
     def import_credentials_file(self) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_drive_api"):
+        if not auth_manager.has_permission(self._current_role, "manage_drive_api"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được nạp khóa Google Drive API!"}
         sel = self.browse_path("json")
         if not sel.get("ok") or not sel.get("path"):
@@ -843,16 +897,16 @@ class DesktopAPI:
             dest = get_data_dir() / "credentials.json"
             atomic_write_json(dest, data)
             for sec in ("email_config", "nsmo_config", "webform_config", "zalo_config"):
-                self.config.setdefault(sec, {})["credentials_file"] = "credentials.json"
+                self._config.setdefault(sec, {})["credentials_file"] = "credentials.json"
             self._save_config_atomic()
             st = self._get_creds_status()
-            self.log(f"[✓] Đã nạp credentials.json thành công ({st['email']}).")
+            self._log(f"[✓] Đã nạp credentials.json thành công ({st['email']}).")
             return {"ok": True, "message": "Đã nạp credentials.json thành công!", "creds_status": st}
         except Exception as ex:
             return {"ok": False, "message": f"Lỗi đọc file JSON: {ex}"}
 
     def save_pasted_credentials(self, json_text: str) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_drive_api"):
+        if not auth_manager.has_permission(self._current_role, "manage_drive_api"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được nạp khóa Google Drive API!"}
         try:
             data = json.loads(json_text)
@@ -861,25 +915,25 @@ class DesktopAPI:
             dest = get_data_dir() / "credentials.json"
             atomic_write_json(dest, data)
             for sec in ("email_config", "nsmo_config", "webform_config", "zalo_config"):
-                self.config.setdefault(sec, {})["credentials_file"] = "credentials.json"
+                self._config.setdefault(sec, {})["credentials_file"] = "credentials.json"
             self._save_config_atomic()
             st = self._get_creds_status()
-            self.log(f"[✓] Đã lưu khóa Google Drive API từ nội dung dán ({st['email']}).")
+            self._log(f"[✓] Đã lưu khóa Google Drive API từ nội dung dán ({st['email']}).")
             return {"ok": True, "message": "Đã lưu credentials.json thành công!", "creds_status": st}
         except Exception as ex:
             return {"ok": False, "message": f"JSON không hợp lệ: {ex}"}
 
     def test_drive_connection(self) -> dict:
         def _job():
-            self.log("[*] Đang kiểm tra kết nối Google Drive API...")
+            self._log("[*] Đang kiểm tra kết nối Google Drive API...")
             try:
-                checker = NSMODataChecker(self.data_dir)
+                checker = NSMODataChecker(self._data_dir)
                 svc = checker.get_drive_service()
                 about = svc.about().get(fields="user(emailAddress)").execute()
                 email = about.get("user", {}).get("emailAddress", "OK")
-                self.log(f"[✓] Kết nối Google Drive API thành công! Service Account: {email}")
+                self._log(f"[✓] Kết nối Google Drive API thành công! Service Account: {email}")
             except Exception as ex:
-                self.log(f"[X] Kết nối Google Drive API thất bại: {ex}")
+                self._log(f"[X] Kết nối Google Drive API thất bại: {ex}")
 
         self._run_in_worker(_job)
         return {"ok": True, "message": "Đang kiểm tra kết nối Google Drive API..."}
@@ -892,9 +946,9 @@ class DesktopAPI:
             return {"ok": False, "message": str(ex)}
 
     def set_behavior(self, key: str, value: Any) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_app_behavior"):
+        if not auth_manager.has_permission(self._current_role, "manage_app_behavior"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được thay đổi hành vi ứng dụng!"}
-        app_set = self.config.setdefault("app_settings", {})
+        app_set = self._config.setdefault("app_settings", {})
         if key == "autostart_windows":
             ok = set_windows_autostart(bool(value))
             app_set["autostart_windows"] = bool(value)
@@ -916,12 +970,12 @@ class DesktopAPI:
 
     def set_theme(self, theme: str) -> dict:
         t = "light" if theme == "light" else "dark"
-        self.config.setdefault("app_settings", {})["theme"] = t
+        self._config.setdefault("app_settings", {})["theme"] = t
         self._save_config_atomic()
         return {"ok": True}
 
     def test_pre_alert(self) -> dict:
-        mins = int(self.config.get("app_settings", {}).get("pre_alert_minutes", 5))
+        mins = int(self._config.get("app_settings", {}).get("pre_alert_minutes", 5))
         return {
             "ok": True,
             "alert": {
@@ -933,39 +987,32 @@ class DesktopAPI:
             },
         }
 
-    def _emit_js(self, script: str):
-        if self.window:
-            try:
-                self.window.evaluate_js(script)
-            except Exception:
-                pass
-
     def save_update_settings(self, update_source: str, github_token: str = "") -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_app_behavior"):
+        if not auth_manager.has_permission(self._current_role, "manage_app_behavior"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được lưu cấu hình nguồn cập nhật!"}
-        app_set = self.config.setdefault("app_settings", {})
+        app_set = self._config.setdefault("app_settings", {})
         app_set["update_source"] = (update_source or DEFAULT_GITHUB_RELEASE_API).strip()
         app_set["github_token"] = (github_token or "").strip()
         self._save_config_atomic()
-        self.log("[✓] Đã lưu cấu hình nguồn cập nhật phiên bản (Auto-Updater).")
+        self._log("[✓] Đã lưu cấu hình nguồn cập nhật phiên bản (Auto-Updater).")
         return {"ok": True, "message": "Đã lưu nguồn cập nhật & token an toàn vào máy cục bộ!"}
 
     def check_app_update(self, source: str = "", github_token: Optional[str] = None) -> dict:
-        app_set = self.config.get("app_settings", {})
+        app_set = self._config.get("app_settings", {})
         src = (source or app_set.get("update_source") or DEFAULT_GITHUB_RELEASE_API).strip()
         tok = (github_token if github_token is not None else app_set.get("github_token", "")).strip()
 
         def _job():
-            self.log(f"[*] Đang kiểm tra phiên bản mới từ: {src}")
+            self._log(f"[*] Đang kiểm tra phiên bản mới từ: {src}")
             res = updater.check_for_updates(src, github_token=tok)
             self._last_update_check = res
             if res.get("ok"):
                 if res.get("has_update"):
-                    self.log(f"[✓] Phát hiện bản mới v{res.get('remote_version')} (hiện tại: v{res.get('current_version')}).")
+                    self._log(f"[✓] Phát hiện bản mới v{res.get('remote_version')} (hiện tại: v{res.get('current_version')}).")
                 else:
-                    self.log(f"[✓] Đang dùng phiên bản mới nhất (v{res.get('current_version')}).")
+                    self._log(f"[✓] Đang dùng phiên bản mới nhất (v{res.get('current_version')}).")
             else:
-                self.log(f"[!] Kiểm tra cập nhật chưa thành công: {res.get('error')}")
+                self._log(f"[!] Kiểm tra cập nhật chưa thành công: {res.get('error')}")
             self._emit_js(f"window.AppEvents && window.AppEvents.onUpdateCheckResult({json.dumps(res, ensure_ascii=False)})")
 
         self._run_in_worker(_job)
@@ -979,10 +1026,10 @@ class DesktopAPI:
         new_version: str = "",
         use_octet_stream: bool = False,
     ) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_app_behavior"):
+        if not auth_manager.has_permission(self._current_role, "manage_app_behavior"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được phép cài đặt bản cập nhật!"}
 
-        tok = (self.config.get("app_settings", {}).get("github_token") or "").strip()
+        tok = (self._config.get("app_settings", {}).get("github_token") or "").strip()
 
         def _job():
             def _progress(pct: int, msg: str):
@@ -990,7 +1037,7 @@ class DesktopAPI:
                     f"window.AppEvents && window.AppEvents.onUpdateProgress({int(pct)}, {json.dumps(msg, ensure_ascii=False)}, false, false)"
                 )
 
-            self.log(f"[*] Bắt đầu cập nhật tại chỗ lên v{new_version or 'mới'}...")
+            self._log(f"[*] Bắt đầu cập nhật tại chỗ lên v{new_version or 'mới'}...")
             res = updater.prepare_and_launch_inplace_update(
                 package_source=package_source,
                 is_remote_url=bool(is_remote_url),
@@ -1001,7 +1048,7 @@ class DesktopAPI:
                 progress_cb=_progress,
             )
             if res.get("ok") and res.get("restarting"):
-                self.log(f"[✓] {res.get('message')}")
+                self._log(f"[✓] {res.get('message')}")
                 self._emit_js(
                     f"window.AppEvents && window.AppEvents.onUpdateProgress(100, {json.dumps(res.get('message'), ensure_ascii=False)}, true, false)"
                 )
@@ -1009,7 +1056,7 @@ class DesktopAPI:
                 self.quit_app()
             else:
                 err = res.get("error") or "Cập nhật thất bại."
-                self.log(f"[X] {err}")
+                self._log(f"[X] {err}")
                 self._emit_js(
                     f"window.AppEvents && window.AppEvents.onUpdateProgress(0, {json.dumps(err, ensure_ascii=False)}, true, true)"
                 )
@@ -1018,12 +1065,12 @@ class DesktopAPI:
         return {"ok": True, "message": "Đang tải & xác minh gói cập nhật..."}
 
     def apply_manual_zip_update(self) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_app_behavior"):
+        if not auth_manager.has_permission(self._current_role, "manage_app_behavior"):
             return {"ok": False, "message": "Chỉ tài khoản Admin mới được cập nhật từ file ZIP!"}
-        if not self.window:
+        if not self._window:
             return {"ok": False, "message": ""}
         try:
-            res = self.window.create_file_dialog(
+            res = self._window.create_file_dialog(
                 webview.FileDialog.OPEN,
                 file_types=("ZIP Update Package (*.zip)", "All files (*.*)"),
             )
@@ -1035,12 +1082,12 @@ class DesktopAPI:
             return {"ok": False, "message": f"Lỗi chọn file ZIP: {ex}"}
 
     def export_config_backup(self) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_accounts"):
+        if not auth_manager.has_permission(self._current_role, "manage_accounts"):
             return {"ok": False, "message": "Chỉ Admin mới được sao lưu cấu hình!"}
-        if not self.window:
+        if not self._window:
             return {"ok": False, "message": ""}
         try:
-            dest = self.window.create_file_dialog(
+            dest = self._window.create_file_dialog(
                 webview.FileDialog.SAVE,
                 save_filename=f"bhpp_config_backup_{datetime.now().strftime('%Y%m%d')}.json",
                 file_types=("JSON Files (*.json)",),
@@ -1048,14 +1095,14 @@ class DesktopAPI:
             if not dest:
                 return {"ok": False, "message": ""}
             out_path = Path(dest[0] if isinstance(dest, (list, tuple)) else dest)
-            atomic_write_json(out_path, self.config)
-            self.log(f"[✓] Đã xuất bản sao lưu cấu hình tới: {out_path}")
+            atomic_write_json(out_path, self._config)
+            self._log(f"[✓] Đã xuất bản sao lưu cấu hình tới: {out_path}")
             return {"ok": True, "message": f"Đã xuất sao lưu tới {out_path.name}", "path": str(out_path)}
         except Exception as ex:
             return {"ok": False, "message": f"Lỗi xuất sao lưu: {ex}"}
 
     def import_config_backup(self) -> dict:
-        if not auth_manager.has_permission(self.current_role, "manage_accounts"):
+        if not auth_manager.has_permission(self._current_role, "manage_accounts"):
             return {"ok": False, "message": "Chỉ Admin mới được khôi phục cấu hình!"}
         sel = self.browse_path("json")
         if not sel.get("ok") or not sel.get("path"):
@@ -1066,70 +1113,35 @@ class DesktopAPI:
                 return {"ok": False, "message": "File JSON không đúng cấu trúc config của BHPP Report Auto!"}
             auth_manager.ensure_auth_config(loaded)
             loaded.setdefault("webform_config", {}).setdefault("tasks", {}).pop("cv3_4", None)
-            self.config = loaded
+            self._config = loaded
             self._save_config_atomic()
             self._reload_scheduler()
-            self.log(f"[✓] Đã khôi phục cấu hình từ: {sel['path']}")
-            return {"ok": True, "message": "Đã khôi phục cấu hình thành công!", "config": self.config, "dashboard": self._build_dashboard_payload()}
+            self._log(f"[✓] Đã khôi phục cấu hình từ: {sel['path']}")
+            return {"ok": True, "message": "Đã khôi phục cấu hình thành công!", "config": self._config, "dashboard": self._build_dashboard_payload()}
         except Exception as ex:
             return {"ok": False, "message": f"Lỗi khôi phục: {ex}"}
 
     def hide_to_tray(self) -> dict:
-        if self.window:
-            self.window.hide()
-            self.notify("BHPP Report Auto", "Ứng dụng đang chạy ẩn trên khay hệ thống và vẫn giữ lịch chạy tự động.")
+        if self._window:
+            self._window.hide()
+            self._notify("BHPP Report Auto", "Ứng dụng đang chạy ẩn trên khay hệ thống và vẫn giữ lịch chạy tự động.")
         return {"ok": True}
-
-    def restore_from_tray(self, icon=None, item=None):
-        if self.window:
-            try:
-                self.window.show()
-                self.window.restore()
-            except Exception:
-                pass
 
     def quit_app(self, icon=None, item=None) -> dict:
         self._stop_event.set()
-        if self.tray_icon:
+        if self._tray_icon:
             try:
-                self.tray_icon.visible = False
-                self.tray_icon.stop()
+                self._tray_icon.visible = False
+                self._tray_icon.stop()
             except Exception:
                 pass
-            self.tray_icon = None
-        if self.window:
+            self._tray_icon = None
+        if self._window:
             try:
-                self.window.destroy()
+                self._window.destroy()
             except Exception:
                 pass
         return {"ok": True}
-
-    def setup_tray(self):
-        if not HAS_PYSTRAY:
-            return
-
-        def _make_img():
-            logo = get_asset_path("app_logo.png")
-            if logo.exists():
-                try:
-                    return Image.open(logo).resize((64, 64), Image.Resampling.LANCZOS)
-                except Exception:
-                    pass
-            img = Image.new("RGBA", (64, 64), (15, 23, 42, 255))
-            d = ImageDraw.Draw(img)
-            d.rounded_rectangle([8, 8, 56, 56], radius=10, fill=(34, 197, 94, 255))
-            return img
-
-        try:
-            menu = pystray.Menu(
-                pystray.MenuItem("Mo BHPP Report Auto", self.restore_from_tray, default=True),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Thoat hoan toan ung dung", self.quit_app),
-            )
-            self.tray_icon = pystray.Icon(APP_INTERNAL_NAME, _make_img(), f"{APP_NAME} v{APP_VERSION}", menu=menu)
-            self.tray_icon.run_detached()
-        except Exception as ex:
-            self.log(f"[!] Không thể khởi tạo biểu tượng khay hệ thống: {ex}")
 
 
 def _acquire_single_instance_mutex():
@@ -1154,7 +1166,6 @@ def main():
         sys.exit(0)
 
     api = DesktopAPI()
-    api.setup_tray()
 
     ui_index = get_ui_dir() / "index.html"
     if not ui_index.exists():
@@ -1171,31 +1182,40 @@ def main():
         hidden=start_hidden,
         background_color="#0B1120",
     )
-    api.window = win
+    api._window = win
 
     def on_closing():
         if api._stop_event.is_set():
             return True
-        if api.config.get("app_settings", {}).get("minimize_to_tray", True) and HAS_PYSTRAY and api.tray_icon:
-            try:
-                win.evaluate_js("window.showCloseConfirmModal && window.showCloseConfirmModal()")
-                return False
-            except Exception:
-                api.hide_to_tray()
-                return False
+        if api._config.get("app_settings", {}).get("minimize_to_tray", True) and HAS_PYSTRAY and api._tray_icon:
+            # Gọi evaluate_js bất đồng bộ ngoài luồng WinForms UI để tránh deadlock WebView2
+            api._emit_js("window.showCloseConfirmModal && window.showCloseConfirmModal()")
+            return False
         api._stop_event.set()
-        if api.tray_icon:
+        if api._tray_icon:
             try:
-                api.tray_icon.visible = False
-                api.tray_icon.stop()
+                api._tray_icon.visible = False
+                api._tray_icon.stop()
             except Exception:
                 pass
         return True
 
     win.events.closing += on_closing
 
+    def on_webview_ready():
+        # Khởi tạo System Tray sau khi WebView2 & WinForms STA đã ổn định (tránh tranh chấp COM lúc mở app)
+        api._setup_tray()
+
+    webview_cache_dir = get_data_dir() / "webview_cache"
+    webview_cache_dir.mkdir(parents=True, exist_ok=True)
+
     icon_path = get_asset_path("app_icon.ico")
-    start_kwargs = {"gui": "edgechromium", "debug": False}
+    start_kwargs = {
+        "func": on_webview_ready,
+        "gui": "edgechromium",
+        "debug": False,
+        "storage_path": str(webview_cache_dir),
+    }
     if icon_path.exists():
         start_kwargs["icon"] = str(icon_path)
     webview.start(**start_kwargs)

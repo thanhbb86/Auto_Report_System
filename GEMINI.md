@@ -85,6 +85,11 @@ description: "Quy chuẩn toàn cục: Cô lập dữ liệu máy tính, chống
   - *Nguyên nhân & Cách sửa:* Trình duyệt Chrome khi mở ở chế độ hiển thị (headful) được máy chủ Exchange chuyển hướng sang giao diện hiện đại OWA Modern (Rich UI - `#path=/mail`), trong khi mã nguồn cũ sử dụng các định danh cố định `#lnkHdrattachfile`, `#attach`, `#txtto`, `#txtsbj` vốn chỉ tồn tại trên giao diện rút gọn OWA Classic (Light Mode). Đã nâng cấp hàm `send_via_owa_chrome` để tự động nhận diện song song 2 giao diện: 1) Nếu là OWA Modern: Tự động đính kèm trực tiếp qua `input[type="file"]`, điền người nhận qua `input[aria-label="Đến"]`, tiêu đề qua `input[placeholder*="chủ đề"]`, nội dung qua `div[role="textbox"]` (bảo toàn chữ ký mặc định), và nút Gửi `button[aria-label="Gửi"]`; 2) Nếu là OWA Classic: Duy trì tương thích hoàn toàn với các locator `#lnkHdr...`.
   - *Quy tắc khóa:* Giữ nguyên khối `@FIXED` tại hàm `send_via_owa_chrome` trong file `email_sender.py`.
 
+- **[29-12-2026 - app_desktop.py / DesktopAPI & _reload_scheduler]:**
+  - *Triệu chứng lỗi:* Khi mở ứng dụng bản đóng gói `BHPPReportAuto.exe` (pywebview 6.x), cửa sổ bị treo rất lâu hoặc đơ cứng ngay lúc khởi động.
+  - *Nguyên nhân & Cách sửa:* 1) `pywebview 6.x` gọi `inject_pywebview()` quét đệ quy mọi thuộc tính public (không có dấu `_`) trên `js_api` (`DesktopAPI`). Do `self.window = win` không có tiền tố `_`, `pywebview` gọi `getattr(win, 'height')` ngay trước khi sự kiện `loaded` kích hoạt → gây deadlock trực tiếp trên WinForms/WebView2; 2) Bộ lập lịch nhúng chạy đồng bộ trong khi giữ `_sched_lock` và `on_closing()` gọi `evaluate_js()` trực tiếp trên luồng UI; 3) `setInterval` trong `ui/app.js` có thể chồng chéo IPC. Đã sửa dứt điểm: đổi toàn bộ thuộc tính nội bộ trên `DesktopAPI` sang tiền tố `_` (`_window`, `_tray_icon`, `_config`, ...), bọc các job lập lịch sang worker thread bất đồng bộ, gọi `evaluate_js` ngoài luồng UI, cô lập `storage_path` WebView2 vào `%LOCALAPPDATA%\BHPPReportAuto\webview_cache`, khởi tạo `pystray` sau khi WebView2 sẵn sàng, và chuyển polling JS sang vòng `setTimeout` không chồng chéo kèm so sánh diff trước khi re-render Dashboard.
+  - *Quy tắc khóa:* Giữ nguyên các khối `@FIXED` tại `DesktopAPI` và `_reload_scheduler` trong `app_desktop.py`; tuyệt đối không gắn thuộc tính public (không `_`) chứa đối tượng `webview.Window` hay `pystray.Icon` lên `js_api`.
+
 
 
 
