@@ -35,11 +35,11 @@
   };
 
   const PAGE_META = {
-    dashboard: ['Dashboard Quản Lý Tổng Quan', 'Theo dõi trạng thái thời gian thực và điều khiển 12 công việc tự động hóa'],
+    dashboard: ['Dashboard Quản Lý Tổng Quan', 'Theo dõi trạng thái thời gian thực và điều khiển các công việc tự động hóa'],
     cv1: ['Công Việc 1: Gửi Email Báo Cáo (OWA)', 'Tự động tìm file từ Google Drive / máy tính, kiểm tra Excel và gửi qua OWA Chrome'],
     cv2: ['Công Việc 2: Upload Biểu Mẫu NSMO', 'Đăng nhập portal.nsmo.vn, điều hướng cbtt.nsmo.vn, kiểm tra và công bố 3 biểu mẫu'],
     cv3: ['Công Việc 3: Điền 3 Web Form Thủy Văn', 'Tự động điền số liệu định kỳ 01h / 07h / 13h / 19h lên 3 cổng thông tin thủy văn'],
-    cv4: ['Công Việc 4: Báo Cáo Zalo (4.1, 4.2 & 4.3)', 'Báo cáo sáng/chiều cho Lãnh đạo và gửi file Excel chốt công tơ cuối ngày (4.3)'],
+    cv4: ['Công Việc 4: Báo Cáo Zalo PC (4.1, 4.2 & 4.3)', 'Gửi báo cáo sáng/chiều và file Excel chốt công tơ cuối ngày qua ứng dụng Zalo PC (Zalo.exe)'],
     admin: ['Quản Trị Hệ Thống & Phân Quyền', 'Quản lý tài khoản Admin / Operater, khóa Google Drive API và hành vi ứng dụng'],
   };
 
@@ -367,6 +367,15 @@
   /* ==================== CV1: EMAIL OWA ==================== */
   function renderCV1(root) {
     const ec = state.config.email_config;
+    const allCv1Tabs = [
+      ['bao_cao_1', '1.1 BCSX_NMD (02:00)'],
+      ['bao_cao_2', '1.2 SL NAM (02:00)'],
+      ['bao_cao_3', '1.3 VH & Bản chào giá (11:00)'],
+    ].filter(([k]) => ec.tasks && ec.tasks[k] && !ec.tasks[k].hidden);
+
+    if (!allCv1Tabs.some(([k]) => k === state.subtabs.cv1) && allCv1Tabs.length > 0) {
+      state.subtabs.cv1 = allCv1Tabs[0][0];
+    }
     const activeKey = state.subtabs.cv1;
     const t = ec.tasks[activeKey];
     const files = t.files || [];
@@ -394,7 +403,7 @@
       </div>
 
       <div class="subtabs">
-        ${[['bao_cao_1', '1.1 BCSX_NMD (02:00)'], ['bao_cao_2', '1.2 SL NAM (02:00)'], ['bao_cao_3', '1.3 VH & Bản chào giá (11:00)']]
+        ${allCv1Tabs
           .map(([k, lbl]) => `<button type="button" class="subtab-btn ${activeKey === k ? 'active' : ''}" data-sub="${k}">${lbl}</button>`)
           .join('')}
       </div>
@@ -430,7 +439,7 @@
             <label>URL Thư mục Google Drive</label>
             <div class="input-row">
               <input type="text" id="cv1-folder" value="${esc(t.google_drive_folder_url || '')}" />
-              <button type="button" class="btn btn-sm" id="cv1-apply-folder">Áp dụng cho cả 3 báo cáo</button>
+              <button type="button" class="btn btn-sm" id="cv1-apply-folder">Áp dụng chung cho CV1</button>
             </div>
           </div>
           <div class="field full">
@@ -835,31 +844,29 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${window.icon('messageSquare')}<span>Cấu hình chung Công việc 4 (Zalo)</span></div>
-            <div class="card-subtitle">Khuyến nghị chế độ Kết hợp (Zalo Web trước) để tránh chiếm chuột &amp; thân thiện với Kaspersky</div>
+            <div class="card-title">${window.icon('messageSquare')}<span>Cấu hình chung Công việc 4 — Zalo PC (Zalo.exe)</span></div>
+            <div class="card-subtitle">Gửi tin nhắn và file Excel trực tiếp qua ứng dụng Zalo PC cài trên Windows</div>
           </div>
-          <label class="switch-wrap">
-            <span style="font-size:12px;font-weight:600">Tự động CV4</span>
-            <button type="button" class="switch ${zc.auto_enabled ? 'on' : ''}" id="cv4-parent-auto"></button>
-          </label>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="badge badge-info">Zalo PC (Zalo.exe)</span>
+            <label class="switch-wrap">
+              <span style="font-size:12px;font-weight:600">Tự động CV4</span>
+              <button type="button" class="switch ${zc.auto_enabled ? 'on' : ''}" id="cv4-parent-auto"></button>
+            </label>
+          </div>
         </div>
         <div class="form-grid-3">
           <div class="field">
-            <label>Phương thức gửi Zalo</label>
-            <select id="cv4-method">
-              <option value="hybrid_web_first" ${zc.send_method === 'hybrid_web_first' ? 'selected' : ''}>Kết hợp: Zalo Web ➔ Dự phòng Zalo PC (Khuyên dùng)</option>
-              <option value="zalo_web" ${zc.send_method === 'zalo_web' ? 'selected' : ''}>Chỉ Zalo Web (Chrome riêng)</option>
-              <option value="zalo_pc" ${zc.send_method === 'zalo_pc' ? 'selected' : ''}>Chỉ Zalo PC (Zalo.exe)</option>
-            </select>
+            <label>Đường dẫn Zalo.exe (để trống = tự động dò trên máy)</label>
+            <div class="input-row">
+              <input type="text" class="mono" id="cv4-zalo-exe" value="${esc(zc.zalo_pc_path || '')}" placeholder="Tự động dò Zalo.exe..." />
+              <button type="button" class="btn btn-sm" id="cv4-browse-exe">${window.icon('folder', 'ico ico-sm')}</button>
+            </div>
           </div>
           <div class="field"><label>URL Google Sheet nguồn (dùng cho 4.1 &amp; 4.2)</label><input type="text" id="cv4-sheet-url" value="${esc(zc.google_drive_url || '')}" /></div>
           <div class="field"><label>Tên Sheet (4.1 &amp; 4.2)</label><input type="text" class="mono" id="cv4-sheet-name" value="${esc(zc.sheet_name || 'data')}" /></div>
           <div class="field full" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-            <div style="display:flex;gap:18px;flex-wrap:wrap">
-              <label class="checkbox-row"><input type="checkbox" id="cv4-show-browser" ${!zc.headless ? 'checked' : ''} /><span>Hiển thị trình duyệt Zalo Web</span></label>
-              <label class="checkbox-row"><input type="checkbox" id="cv4-auto-send" ${zc.auto_send ? 'checked' : ''} /><span>Tự động nhấn Enter gửi tin (bỏ tích = xem trước)</span></label>
-            </div>
-            <button type="button" class="btn btn-sm" id="cv4-btn-qr">${window.icon('qr', 'ico ico-sm')}<span>Mở Zalo Web quét mã QR (1 lần)</span></button>
+            <label class="checkbox-row"><input type="checkbox" id="cv4-auto-send" ${zc.auto_send ? 'checked' : ''} /><span>Tự động nhấn Enter gửi tin trên Zalo PC (bỏ tích = chỉ dán xem trước)</span></label>
           </div>
         </div>
       </div>
@@ -894,10 +901,10 @@
     `;
 
     const collectCV4 = () => {
-      zc.send_method = document.getElementById('cv4-method').value;
+      zc.send_method = 'zalo_pc';
+      zc.zalo_pc_path = document.getElementById('cv4-zalo-exe').value.trim();
       zc.google_drive_url = document.getElementById('cv4-sheet-url').value.trim();
       zc.sheet_name = document.getElementById('cv4-sheet-name').value.trim();
-      zc.headless = !document.getElementById('cv4-show-browser').checked;
       zc.auto_send = document.getElementById('cv4-auto-send').checked;
       t.schedule_times = document.getElementById('cv4-times').value.split(',').map((s) => s.trim()).filter(Boolean);
       const rawRcp = document.getElementById('cv4-rcps').value.trim();
@@ -949,8 +956,8 @@
       e.currentTarget.classList.toggle('on', t.enabled); document.getElementById('cv4-parent-auto').classList.toggle('on', zc.auto_enabled);
       saveAllConfig(true);
     });
-    document.getElementById('cv4-btn-qr').addEventListener('click', async () => {
-      const r = await api().run_zalo_qr_login(); toast(r.message, 'info');
+    document.getElementById('cv4-browse-exe').addEventListener('click', async () => {
+      const r = await api().browse_path('exe'); if (r.ok && r.path) document.getElementById('cv4-zalo-exe').value = r.path;
     });
 
     if (is43) {

@@ -8,7 +8,6 @@ import struct
 import subprocess
 import openpyxl
 from datetime import datetime, date, timedelta
-from playwright.sync_api import sync_playwright
 
 for _stream in (sys.stdout, sys.stderr):
     if _stream is not None and hasattr(_stream, "reconfigure"):
@@ -24,11 +23,8 @@ from nsmo_data_checker import NSMODataChecker
 class ZaloReportSender:
     """
     Module tự động hóa Công việc 4: Đọc số liệu từ Google Sheets / Excel (song song Google Drive API & Thư mục máy tính),
-    tự động suy luận trạng thái tổ máy (L3, M3, N3), ghép vào mẫu tin nhắn định sẵn theo khung giờ (07:30, 16:30)
-    và gửi qua Zalo theo Phương án Kết hợp:
-      1. hybrid_web_first (Mặc định): Ưu tiên Zalo Web trên Chrome cố định -> Tự động dự phòng qua ứng dụng Zalo PC
-      2. zalo_web: Gửi qua Zalo Web (https://chat.zalo.me) trên Chrome riêng (không chiếm chuột máy trực)
-      3. zalo_pc: Điều khiển trực tiếp phần mềm Zalo PC (Zalo.exe) cài trên Windows
+    suy luận trạng thái tổ máy (L3, M3, N3 / E10, F10, G10), hoặc xuất file Excel chốt công tơ (CV4.3),
+    và gửi trực tiếp qua ứng dụng Zalo PC (Zalo.exe) cài trên Windows.
     """
 
     DEFAULT_MORNING_TEMPLATE = (
@@ -83,10 +79,6 @@ class ZaloReportSender:
         self.config = config
         self.zalo_cfg = config.get("zalo_config", {})
         self.base_dir = base_dir or str(get_data_dir())
-        self.profile_dir = os.path.join(self.base_dir, "browser_profile_zalo")
-        self.screenshot_dir = os.path.join(self.base_dir, "logs", "screenshots")
-        os.makedirs(self.profile_dir, exist_ok=True)
-        os.makedirs(self.screenshot_dir, exist_ok=True)
 
         raw_creds = (
             self.zalo_cfg.get("credentials_file")
@@ -717,249 +709,6 @@ class ZaloReportSender:
         }
         return len(warnings) == 0 and file_size > 0, file_path, msg_text, summary, warnings
 
-    def _save_screenshot(self, page, prefix: str):
-        try:
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            path = os.path.join(self.screenshot_dir, f"{prefix}_{ts}.png")
-            page.screenshot(path=path, full_page=False)
-            print(f" -> Đã lưu ảnh chụp màn hình Zalo Web: {path}")
-        except Exception:
-            pass
-
-    def open_zalo_web_for_qr_login(self, wait_seconds: int = 180):
-        """
-        Mở cửa sổ Chrome với hồ sơ cố định 'browser_profile_zalo' tới https://chat.zalo.me
-        để người dùng quét mã QR đăng nhập 1 lần đầu tiên.
-        """
-        channel = self.zalo_cfg.get("browser_channel", "chrome")
-        print("=" * 68)
-        print("[*] Đang mở trình duyệt Chrome tới https://chat.zalo.me để đăng nhập Zalo...")
-        print(" -> Bạn hãy dùng điện thoại quét mã QR (nếu chưa đăng nhập).")
-        print(" -> Sau khi thấy danh sách tin nhắn Zalo hiện ra, bạn có thể đóng cửa sổ Chrome này lại!")
-        print("=" * 68)
-
-        with sync_playwright() as p:
-            try:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=self.profile_dir,
-                    channel=channel,
-                    headless=False,
-                    viewport={"width": 1280, "height": 840},
-                    args=["--start-maximized"]
-                )
-            except Exception:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=self.profile_dir,
-                    channel="msedge",
-                    headless=False,
-                    viewport={"width": 1280, "height": 840}
-                )
-
-            try:
-                page = context.pages[0] if context.pages else context.new_page()
-                page.goto("https://chat.zalo.me/", wait_until="domcontentloaded", timeout=60000)
-                start_t = time.time()
-                logged_notified = False
-                while time.time() - start_t < wait_seconds:
-                    if not context.pages:
-                        break
-                    try:
-                        search_el = page.locator("#contact-search-input, input[placeholder*='Tìm kiếm'], input[placeholder*='Search']")
-                        if not logged_notified and search_el.count() > 0 and search_el.first.is_visible():
-                            print("[✓] ĐÃ NHẬN DIỆN ĐĂNG NHẬP ZALO WEB THÀNH CÔNG! Phiên đã được lưu cố định.")
-                            logged_notified = True
-                    except Exception:
-                        break
-                    time.sleep(1.5)
-            finally:
-                try:
-                    context.close()
-                except Exception:
-                    pass
-
-    def send_via_zalo_web(
-        self,
-        recipients,
-        message_text: str,
-        auto_send: bool = True,
-        headless: bool = False,
-        attachment_path: str = None,
-    ) -> bool:
-        """
-        Gửi tin nhắn tới 1 hoặc nhiều Nhóm / Người nhận qua Zalo Web (https://chat.zalo.me)
-        bằng Playwright Chrome Persistent Profile trong cùng 1 phiên mở trình duyệt.
-        """
-        recipient_list = self.parse_recipients_list(recipients, self.zalo_cfg.get("default_recipient", "My Documents"))
-        channel = self.zalo_cfg.get("browser_channel", "chrome")
-        print(f"[*] [Zalo Web] Khởi động Chrome (Headless={headless}) tới https://chat.zalo.me ({len(recipient_list)} người/nhóm)...")
-
-        sent_ok = []
-        failed_rcps = []
-
-        with sync_playwright() as p:
-            try:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=self.profile_dir,
-                    channel=channel,
-                    headless=headless,
-                    viewport={"width": 1366, "height": 860},
-                    args=["--start-maximized"]
-                )
-            except Exception:
-                context = p.chromium.launch_persistent_context(
-                    user_data_dir=self.profile_dir,
-                    channel="msedge",
-                    headless=headless,
-                    viewport={"width": 1366, "height": 860}
-                )
-
-            try:
-                page = context.pages[0] if context.pages else context.new_page()
-                page.goto("https://chat.zalo.me/", wait_until="domcontentloaded", timeout=60000)
-
-                # Chờ ô tìm kiếm xuất hiện (tối đa 18s). Nếu hiện QR code thì báo chưa đăng nhập.
-                search_sel = "#contact-search-input, input[id*='search'], input[placeholder*='Tìm kiếm'], input[placeholder*='Search']"
-                try:
-                    page.locator(search_sel).first.wait_for(state="visible", timeout=18000)
-                except Exception:
-                    self._save_screenshot(page, "cv4_zalo_web_not_logged_in")
-                    err = RuntimeError("Zalo Web trên Chrome chưa đăng nhập (hoặc cần quét lại mã QR).")
-                    err.failed_recipients = list(recipient_list)
-                    raise err
-
-                time.sleep(1.5)
-
-                for r_idx, recipient in enumerate(recipient_list, start=1):
-                    print(f"[*] [Zalo Web] ({r_idx}/{len(recipient_list)}) Đang tìm hội thoại: '{recipient}'...")
-
-                    search_terms = [recipient.strip()]
-                    if recipient.strip().lower() in ("my documents", "cloud của tôi", "cloud cua toi"):
-                        for alt in ["My Documents", "Cloud của tôi"]:
-                            if alt.lower() != recipient.strip().lower():
-                                search_terms.append(alt)
-
-                    opened_chat = False
-                    for term in search_terms:
-                        s_inp = page.locator(search_sel).first
-                        s_inp.click()
-                        page.keyboard.press("Control+A")
-                        page.keyboard.press("Backspace")
-                        s_inp.fill("")
-                        time.sleep(0.3)
-                        s_inp.fill(term)
-                        time.sleep(1.5)
-
-                        clicked = page.evaluate(
-                            """(targetTerm) => {
-                                const norm = targetTerm.trim().toLowerCase();
-                                const candidates = Array.from(document.querySelectorAll(
-                                    '.conv-item, [id^="friend-item"], [class*="conv-item"], [data-id*="div_TabMsg"], .msg-item'
-                                ));
-                                for (const el of candidates) {
-                                    if (el.offsetParent === null) continue;
-                                    const txt = (el.innerText || '').trim().toLowerCase();
-                                    if (txt.includes(norm)) {
-                                        el.click();
-                                        return true;
-                                    }
-                                }
-                                return false;
-                            }""",
-                            term
-                        )
-                        if clicked:
-                            opened_chat = True
-                            time.sleep(1.2)
-                            break
-
-                        s_inp.press("Enter")
-                        time.sleep(1.2)
-                        editor_check = page.locator("#richInput, div[contenteditable='true']")
-                        if editor_check.count() > 0 and editor_check.first.is_visible():
-                            opened_chat = True
-                            break
-
-                    if not opened_chat:
-                        print(f"[!] [Zalo Web] Không tìm thấy hội thoại '{recipient}'.")
-                        failed_rcps.append(recipient)
-                        continue
-
-                    try:
-                        msg_box = page.locator("#richInput, div[id*='input_line'], div[contenteditable='true']").last
-                        msg_box.wait_for(state="visible", timeout=15000)
-
-                        # Đính kèm file Excel nếu có (Công việc 4.3)
-                        if attachment_path and os.path.exists(attachment_path):
-                            abs_attach = os.path.abspath(attachment_path)
-                            print(f"[*] [Zalo Web] Đang tải file đính kèm lên hội thoại '{recipient}': {os.path.basename(abs_attach)}")
-                            attached_ok = False
-                            file_inputs = page.locator("input[type='file']")
-                            for fi_idx in range(file_inputs.count()):
-                                try:
-                                    accept_attr = (file_inputs.nth(fi_idx).get_attribute("accept") or "").lower()
-                                    if "image" not in accept_attr or file_inputs.count() == 1:
-                                        file_inputs.nth(fi_idx).set_input_files(abs_attach)
-                                        attached_ok = True
-                                        break
-                                except Exception:
-                                    pass
-
-                            if not attached_ok:
-                                attach_btn = page.locator(
-                                    "[data-translate-title='STR_SEND_FILE'], [title*='Đính kèm' i], [title*='Gửi File' i], [icon='Attach'], div[data-id*='Attach']"
-                                ).first
-                                if attach_btn.count() > 0 and attach_btn.is_visible():
-                                    try:
-                                        with page.expect_file_chooser(timeout=10000) as fc_info:
-                                            attach_btn.click()
-                                        fc_info.value.set_files(abs_attach)
-                                        attached_ok = True
-                                    except Exception:
-                                        pass
-
-                            if not attached_ok:
-                                raise RuntimeError(f"Không tìm thấy ô đính kèm file trên Zalo Web cho '{recipient}'.")
-                            time.sleep(2.5)
-
-                        msg_box.click()
-                        time.sleep(0.3)
-
-                        lines = message_text.splitlines()
-                        for idx, line in enumerate(lines):
-                            page.keyboard.insert_text(line)
-                            if idx < len(lines) - 1:
-                                page.keyboard.press("Shift+Enter")
-                        time.sleep(0.8)
-
-                        if not auto_send:
-                            print(f"[!] [Zalo Web] Chế độ Xem trước đang bật cho '{recipient}' (chưa nhấn Enter gửi tin).")
-                            sent_ok.append(recipient)
-                            continue
-
-                        page.keyboard.press("Enter")
-                        time.sleep(2.0)
-                        sent_ok.append(recipient)
-                        print(f"[✓] [Zalo Web] ({r_idx}/{len(recipient_list)}) Đã gửi thành công tới '{recipient}'!")
-                    except Exception as send_err:
-                        print(f"[!] [Zalo Web] Lỗi khi gửi tới '{recipient}': {send_err}")
-                        failed_rcps.append(recipient)
-
-                if not auto_send and not headless and sent_ok:
-                    self._save_screenshot(page, "cv4_zalo_web_before_send")
-                    print(" -> Giữ cửa sổ 10 giây để bạn kiểm tra tin nhắn trên màn hình...")
-                    time.sleep(10)
-                elif sent_ok:
-                    self._save_screenshot(page, "cv4_zalo_web_sent")
-
-                if failed_rcps:
-                    err = RuntimeError(f"Chưa gửi được trên Zalo Web tới: {', '.join(failed_rcps)}")
-                    err.failed_recipients = failed_rcps
-                    raise err
-
-                return True
-            finally:
-                context.close()
-
     def send_via_zalo_pc(
         self,
         recipients,
@@ -970,7 +719,7 @@ class ZaloReportSender:
         """
         Gửi tin nhắn trực tiếp tới 1 hoặc nhiều Nhóm / Người nhận qua ứng dụng Zalo PC (Zalo.exe) cài trên Windows:
         1. Gọi Zalo.exe để bung cửa sổ Zalo PC từ khay hệ thống (System Tray) lên tiền cảnh
-        2. Lặp qua từng người/nhóm: Dùng Ctrl+F -> dán tên -> Enter -> dán nội dung báo cáo -> Enter
+        2. Lặp qua từng người/nhóm: Dùng Ctrl+F -> dán tên -> Enter -> dán file (nếu có) & dán nội dung -> Enter
         """
         import win32gui
         import win32con
@@ -981,7 +730,7 @@ class ZaloReportSender:
         if not zalo_exe:
             raise FileNotFoundError(
                 "Không tìm thấy phần mềm Zalo PC (Zalo.exe) trên máy tính. "
-                "Vui lòng kiểm tra cài đặt Zalo PC hoặc chuyển sang chế độ Zalo Web."
+                "Vui lòng cài đặt Zalo PC hoặc chỉ định đúng đường dẫn Zalo.exe trong mục Công việc 4."
             )
 
         print(f"[*] [Zalo PC] Đang kích hoạt cửa sổ ứng dụng Zalo PC ({zalo_exe}) cho {len(recipient_list)} người/nhóm...")
@@ -1081,8 +830,6 @@ class ZaloReportSender:
         recipient_list = self.parse_recipients_list(task_cfg, self.zalo_cfg.get("default_recipient", "My Documents"))
         rcp_display = "; ".join(recipient_list)
 
-        send_method = self.zalo_cfg.get("send_method", "hybrid_web_first")
-        headless = bool(self.zalo_cfg.get("headless", False))
         auto_send = (
             bool(self.zalo_cfg.get("auto_send", True))
             if override_auto_send is None
@@ -1093,7 +840,7 @@ class ZaloReportSender:
         print(f"BẮT ĐẦU CÔNG VIỆC 4: {task_name.upper()}")
         print(
             f"Thời điểm chạy: {datetime.now().strftime('%d/%m/%Y %H:%M:%S')} | "
-            f"Phương thức: {send_method} | Gửi tới ({len(recipient_list)}): {rcp_display}"
+            f"Phương thức: Zalo PC (Zalo.exe) | Gửi tới ({len(recipient_list)}): {rcp_display}"
         )
         print("=" * 68)
 
@@ -1111,11 +858,11 @@ class ZaloReportSender:
             for w in warnings:
                 print(f"      ! {w}")
 
-        print("\n--- NỘI DUNG TIN NHẮN SẼ GỬI QUA ZALO ---")
+        print("\n--- NỘI DUNG TIN NHẮN SẼ GỬI QUA ZALO PC ---")
         print(msg_text)
         if attachment_path:
             print(f"[Đính kèm Excel]: {os.path.basename(attachment_path)}")
-        print("-----------------------------------------\n")
+        print("--------------------------------------------\n")
 
         # Luôn copy sẵn vào Clipboard để tiện sử dụng
         try:
@@ -1123,31 +870,9 @@ class ZaloReportSender:
         except Exception:
             pass
 
-        if send_method == "zalo_web":
-            return self.send_via_zalo_web(
-                recipient_list, msg_text, auto_send=auto_send, headless=headless, attachment_path=attachment_path
-            )
-
-        elif send_method == "zalo_pc":
-            return self.send_via_zalo_pc(
-                recipient_list, msg_text, auto_send=auto_send, attachment_path=attachment_path
-            )
-
-        else:
-            # Phương án Kết hợp (hybrid_web_first): Ưu tiên Zalo Web Chrome -> Tự động dự phòng qua Zalo PC cho các người nhận còn lại!
-            try:
-                return self.send_via_zalo_web(
-                    recipient_list, msg_text, auto_send=auto_send, headless=headless, attachment_path=attachment_path
-                )
-            except Exception as web_err:
-                remaining_rcps = getattr(web_err, "failed_recipients", recipient_list)
-                print(
-                    f"[!] Zalo Web chưa hoàn tất ({web_err}) ➔ Tự động chuyển sang Phương án dự phòng: "
-                    f"Ứng dụng Zalo PC cho {len(remaining_rcps)} người/nhóm ({'; '.join(remaining_rcps)})!"
-                )
-                return self.send_via_zalo_pc(
-                    remaining_rcps, msg_text, auto_send=auto_send, attachment_path=attachment_path
-                )
+        return self.send_via_zalo_pc(
+            recipient_list, msg_text, auto_send=auto_send, attachment_path=attachment_path
+        )
 
 
 if __name__ == "__main__":
@@ -1164,10 +889,6 @@ if __name__ == "__main__":
 
     t_arg = sys.argv[1] if len(sys.argv) > 1 else "khung_0730"
     dry_flag = "--dry-run" in sys.argv
-    qr_flag = "--qr" in sys.argv
 
     sender = ZaloReportSender(cfg, base_dir)
-    if qr_flag:
-        sender.open_zalo_web_for_qr_login()
-    else:
-        sender.run_zalo_task(t_arg, override_auto_send=(False if dry_flag else None))
+    sender.run_zalo_task(t_arg, override_auto_send=(False if dry_flag else None))

@@ -238,8 +238,21 @@ class DesktopAPI:
             del wf_tasks["cv3_4"]
             changed = True
 
+        # Ẩn công việc 1.3 (bao_cao_3) mà KHÔNG xóa khỏi cấu hình để có thể hiện lại khi cần
+        bc3 = cfg.setdefault("email_config", {}).setdefault("tasks", {}).get("bao_cao_3")
+        if isinstance(bc3, dict) and "hidden" not in bc3:
+            bc3["hidden"] = True
+            bc3["enabled"] = False
+            changed = True
+
+        # Chuẩn hóa Công việc 4 chỉ dùng phương thức Zalo PC (Zalo.exe)
+        zalo_cfg = cfg.setdefault("zalo_config", {})
+        if zalo_cfg.get("send_method") != "zalo_pc":
+            zalo_cfg["send_method"] = "zalo_pc"
+            changed = True
+
         # Đảm bảo tồn tại công việc 4.3 (chot_cong_to)
-        zalo_tasks = cfg.setdefault("zalo_config", {}).setdefault("tasks", {})
+        zalo_tasks = zalo_cfg.setdefault("tasks", {})
         if "chot_cong_to" not in zalo_tasks:
             zalo_tasks["chot_cong_to"] = {
                 "enabled": True,
@@ -335,7 +348,7 @@ class DesktopAPI:
             tasks = sec.get("tasks", {})
             for sub in grp["subtasks"]:
                 t_cfg = tasks.get(sub["sub_key"], {})
-                if not t_cfg.get("enabled", False):
+                if t_cfg.get("hidden", False) or not t_cfg.get("enabled", False):
                     continue
                 for tm_str in t_cfg.get("schedule_times", []):
                     tm_clean = str(tm_str).strip()
@@ -447,9 +460,13 @@ class DesktopAPI:
             tasks = sec.get("tasks", {})
             rows = []
 
+            visible_sub_count = 0
             for sub in grp["subtasks"]:
                 s_key = sub["sub_key"]
                 t_cfg = tasks.get(s_key, {})
+                if t_cfg.get("hidden", False):
+                    continue
+                visible_sub_count += 1
                 total_subtasks += 1
 
                 is_ready, data_label, data_note = self._quick_data_status(g_key, s_key)
@@ -509,7 +526,7 @@ class DesktopAPI:
                 "group_key": g_key,
                 "title": grp["title"],
                 "auto_on": p_on,
-                "subtask_count": len(grp["subtasks"]),
+                "subtask_count": visible_sub_count,
                 "rows": rows,
             })
 
@@ -587,8 +604,9 @@ class DesktopAPI:
                 if not auth_manager.has_permission(self.current_role, "manage_drive_api"):
                     self.config[sec]["credentials_file"] = old_creds
 
-        # Xóa sạch cv3_4 phòng trường hợp payload cũ gửi lên
+        # Xóa sạch cv3_4 phòng trường hợp payload cũ gửi lên và chuẩn hóa Zalo PC
         self.config.setdefault("webform_config", {}).setdefault("tasks", {}).pop("cv3_4", None)
+        self.config.setdefault("zalo_config", {})["send_method"] = "zalo_pc"
 
         self._save_config_atomic()
         self._reload_scheduler()
@@ -722,9 +740,12 @@ class DesktopAPI:
     def check_all_data(self) -> dict:
         def _job():
             self.log("=" * 60)
-            self.log("[*] BẮT ĐẦU KIỂM TRA SÂU TOÀN BỘ 12 CÔNG VIỆC...")
+            self.log("[*] BẮT ĐẦU KIỂM TRA SÂU TOÀN BỘ CÔNG VIỆC HIỆN HÀNH...")
             for grp in DASHBOARD_SCHEMA:
+                tasks_cfg = self.config.get(grp["cfg_section"], {}).get("tasks", {})
                 for sub in grp["subtasks"]:
+                    if tasks_cfg.get(sub["sub_key"], {}).get("hidden", False):
+                        continue
                     ck = f"{grp['group_key']}:{sub['sub_key']}"
                     try:
                         res = self._deep_check_single(grp["group_key"], sub["sub_key"])
@@ -781,13 +802,6 @@ class DesktopAPI:
         self._run_in_worker(_job)
         return {"ok": True, "message": f"Đang chạy {group_key.upper()}:{sub_key} trên luồng nền..."}
 
-    def run_zalo_qr_login(self) -> dict:
-        def _job():
-            ZaloReportSender(self.config, self.data_dir).open_zalo_web_for_qr_login()
-
-        self._run_in_worker(_job)
-        return {"ok": True, "message": "Đang mở Chrome Zalo Web để quét mã QR..."}
-
     def get_zalo_preview(self, slot_key: str) -> dict:
         return {"ok": True, "preview": self._zalo_previews.get(slot_key, "")}
 
@@ -800,6 +814,10 @@ class DesktopAPI:
             elif kind == "excel":
                 res = self.window.create_file_dialog(
                     webview.FileDialog.OPEN, file_types=("Excel Files (*.xlsx;*.xls)", "All files (*.*)")
+                )
+            elif kind == "exe":
+                res = self.window.create_file_dialog(
+                    webview.FileDialog.OPEN, file_types=("Executable (*.exe)", "All files (*.*)")
                 )
             else:
                 res = self.window.create_file_dialog(

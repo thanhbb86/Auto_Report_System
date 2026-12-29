@@ -12,7 +12,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
-    [string]$Notes = "Cập nhật phiên bản mới.",
+    [string]$Notes = "Cap nhat phien ban moi.",
 
     [switch]$LocalOnly,
 
@@ -156,14 +156,15 @@ if ($LASTEXITCODE -ne 0) {
     throw "Chua dang nhap GitHub CLI! Hay chay 'gh auth login' truoc."
 }
 
-$ReleaseBody = @"
-$Notes
-
----
-- **Phiên bản:** ``$TagName`` (build ``$BuildId``)
-- **Cập nhật tại chỗ (In-Place Auto-Updater):** Mở ứng dụng → **Quản Trị Hệ Thống** → **Kiểm tra bản mới** → **Cập nhật ngay & Khởi động lại** (giữ nguyên 100% cấu hình).
-- **SHA-256 (``$UpdateZipName``):** ``$HashVal``
-"@
+$bt = [string][char]96
+$ReleaseBody = @(
+    $Notes
+    ""
+    "---"
+    "- **Phien ban:** ${bt}${TagName}${bt} (build ${bt}${BuildId}${bt})"
+    "- **Cap nhat tai cho (In-Place Auto-Updater):** Mo ung dung -> **Quan Tri He Thong** -> **Kiem tra ban moi** -> **Cap nhat ngay & Khoi dong lai** (giu nguyen 100% cau hinh)."
+    "- **SHA-256 (${bt}${UpdateZipName}${bt}):** ${bt}${HashVal}${bt}"
+) -join "`n"
 
 $Assets = @($ZipPath, $ShaPath, $ManifestPath)
 if ($SetupExePath -and (Test-Path $SetupExePath)) {

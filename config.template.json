@@ -52,6 +52,7 @@
       },
       "bao_cao_3": {
         "enabled": false,
+        "hidden": true,
         "name": "Báo cáo 3: Tình hình vận hành & Bản chào giá (2 file)",
         "recipients": ["pkt.vnpd@vnpd.vn"],
         "cc_list": [],
@@ -207,7 +208,7 @@
     }
   },
   "zalo_config": {
-    "send_method": "hybrid_web_first",
+    "send_method": "zalo_pc",
     "zalo_pc_path": "",
     "browser_channel": "chrome",
     "headless": false,

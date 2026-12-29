@@ -149,8 +149,8 @@ def run_email_task_job(task_key: str, force_manual: bool = False):
     email_cfg = config.get("email_config", {})
     t_cfg = email_cfg.get("tasks", {}).get(task_key, {})
     if not force_manual:
-        if not email_cfg.get("auto_enabled", True) or not t_cfg.get("enabled", True):
-            print(f"[⏸] Bỏ qua Email '{task_key}' do đang ở trạng thái Dừng Tự động.")
+        if not email_cfg.get("auto_enabled", True) or not t_cfg.get("enabled", True) or t_cfg.get("hidden", False):
+            print(f"[⏸] Bỏ qua Email '{task_key}' do đang ẩn hoặc ở trạng thái Dừng Tự động.")
             return
 
     now = datetime.now()
@@ -291,6 +291,8 @@ def register_all_schedules(sched_obj: schedule.Scheduler, config: dict, log_fn=p
         log_fn(f"[1] Công việc 1 (Email OWA) — [{st1}]:")
     if email_parent_on:
         for task_key, t_cfg in email_tasks.items():
+            if t_cfg.get("hidden", False):
+                continue
             if not t_cfg.get("enabled", True):
                 if verbose:
                     log_fn(f"    - [Dừng] {t_cfg.get('name', task_key)}")
