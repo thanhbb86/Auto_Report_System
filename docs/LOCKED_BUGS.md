@@ -2,6 +2,11 @@
 
 > Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
 
+## [29-12-2026] File Excel CV4.3 giữ công thức `IMPORTRANGE`/`TODAY()-1` khi xuất từ Google Sheet (`zalo_sender.py / flatten_excel_formulas_to_values`)
+- **Triệu chứng:** File `Số liệu công tơ 171M và 171DP1.xlsx` xuất từ Google Sheet gửi qua Zalo vẫn chứa công thức `=IFERROR(__xludf.DUMMYFUNCTION("ARRAYFORMULA(IMPORTRANGE(...))"), ...)` tại `B4:E5` và `=today()-1` tại `A2`.
+- **Cách khắc phục (`@FIXED`):** Thêm `flatten_excel_formulas_to_values()` trong `zalo_sender.py` và gọi tự động trong `prepare_cv4_3_file_and_message()`: thay mọi ô công thức sang giá trị đã tính (values-only) bằng ghi nguyên tử `.tmp.xlsx`, giữ nguyên 100% định dạng (`#,##0.0`, `dd"/"mm"/"yyyy`), merge cells, font và viền.
+- **Quy tắc khóa:** Giữ nguyên khối `@FIXED` tại `flatten_excel_formulas_to_values` trong `zalo_sender.py`.
+
 ## [29-12-2026] Zalo PC nhận nhầm cửa sổ IDE/Browser & không focus được trên Windows 11 (`zalo_sender.py / send_via_zalo_pc`)
 - **Triệu chứng:** Chạy Công việc 4 (đặc biệt CV4.3) không thấy Zalo PC bung lên hay gửi tin/file; phím tắt `Ctrl+F`/`Ctrl+V` bị gửi nhầm sang cửa sổ khác hoặc không tác dụng.
 - **Nguyên nhân gốc:**

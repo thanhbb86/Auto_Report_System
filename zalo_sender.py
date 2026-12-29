@@ -654,13 +654,72 @@ class ZaloReportSender:
         }
         return len(warnings) == 0, file_path, compiled_msg, summary, warnings
 
+    # @FIXED [29-12-2026]: Chuyển toàn bộ ô công thức (A2, B4:E5 IMPORTRANGE/DUMMYFUNCTION...) trong file Excel CV4.3 sang giá trị thuần (values-only) mà vẫn giữ nguyên định dạng/merge - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
+    @staticmethod
+    def flatten_excel_formulas_to_values(file_path: str) -> int:
+        """
+        Thay thế mọi ô chứa công thức trong file .xlsx xuất ra bằng giá trị đã tính (values-only),
+        giữ nguyên 100% định dạng ô, number_format, border, font, merge cells và độ rộng cột.
+        Ghi nguyên tử qua file tạm (.tmp.xlsx) trước khi thay thế file đích.
+        """
+        wb_val = openpyxl.load_workbook(file_path, data_only=True)
+        wb_edit = openpyxl.load_workbook(file_path, data_only=False)
+        replaced_count = 0
+        try:
+            for sname in wb_edit.sheetnames:
+                ws_edit = wb_edit[sname]
+                ws_val = wb_val[sname]
+                for row in ws_edit.iter_rows():
+                    for cell in row:
+                        raw = cell.value
+                        is_formula = (isinstance(raw, str) and raw.startswith("=")) or hasattr(raw, "text")
+                        if not is_formula:
+                            continue
+                        cached = ws_val[cell.coordinate].value
+                        if cached is None and isinstance(raw, str):
+                            # Dự phòng trích giá trị số ở nhánh fallback của IFERROR(__xludf.DUMMYFUNCTION(...), <num>)
+                            m_fb = re.search(r",\s*(-?\d+(?:\.\d+)?)\s*\)\s*$", raw)
+                            if m_fb:
+                                num = float(m_fb.group(1))
+                                cached = int(num) if num.is_integer() else round(num, 6)
+                        if isinstance(cached, float):
+                            cached = round(cached, 10)
+                            if cached.is_integer():
+                                cached = int(cached)
+                        cell.value = cached
+                        replaced_count += 1
+                if hasattr(ws_edit, "array_formulae") and isinstance(ws_edit.array_formulae, dict):
+                    ws_edit.array_formulae.clear()
+
+            if replaced_count > 0:
+                tmp_path = f"{file_path}.tmp.xlsx"
+                try:
+                    wb_edit.save(tmp_path)
+                    os.replace(tmp_path, file_path)
+                finally:
+                    if os.path.exists(tmp_path):
+                        try:
+                            os.remove(tmp_path)
+                        except Exception:
+                            pass
+        finally:
+            try:
+                wb_val.close()
+            except Exception:
+                pass
+            try:
+                wb_edit.close()
+            except Exception:
+                pass
+        return replaced_count
+
     def prepare_cv4_3_file_and_message(
         self, task_cfg: dict = None, custom_creds_path: str = None, now: datetime = None
     ) -> tuple[bool, str, str, dict, list]:
         """
         Chuẩn bị Công việc 4.3:
         - Xuất file Excel (.xlsx) từ Google Sheet ID (mặc định 1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU),
-          giữ nguyên tên file gốc trên Google Drive.
+          giữ nguyên tên file gốc trên Google Drive và chuyển toàn bộ công thức sang giá trị thuần (values-only).
         - Sinh tin nhắn kèm theo với ngày cố định là HÔM QUA (dd-1/mm/yyyy):
           'Kính gửi anh sản lượng chốt công tơ cuối ngày dd/mm/yyyy'
         Trả về: (is_ready, file_path, message_text, summary_dict, warnings_list)
@@ -693,6 +752,14 @@ class ZaloReportSender:
                 custom_creds_path=custom_creds_path,
                 fallback_name="SanLuongChotCongTo.xlsx",
             )
+
+        # Chuyển toàn bộ ô công thức (VD: B4:E5, A2) sang giá trị số/ngày thuần trước khi gửi
+        try:
+            flat_cnt = self.flatten_excel_formulas_to_values(file_path)
+            if flat_cnt > 0:
+                print(f"[✓] Đã chuyển {flat_cnt} ô công thức sang giá trị thuần (values-only) trong '{original_name}'")
+        except Exception as ex:
+            warnings.append(f"Không thể chuyển công thức sang giá trị thuần cho '{original_name}': {ex}")
 
         # Kiểm tra tính toàn vẹn của file Excel xuất ra
         sheet_names = []
