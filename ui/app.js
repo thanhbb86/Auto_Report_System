@@ -877,7 +877,7 @@
       </div>
 
       <div class="subtabs">
-        ${[['khung_0730', '4.1 Báo cáo sáng'], ['khung_1630', '4.2 Báo cáo chiều'], ['chot_cong_to', '4.3 Sản lượng chốt công tơ']]
+        ${[['khung_0730', '4.1 Báo cáo sáng'], ['khung_1630', '4.2 Báo cáo chiều'], ['chot_cong_to', '4.3 Chốt công tơ gửi Đại Ninh']]
           .map(([k, lbl]) => `<button type="button" class="subtab-btn ${activeKey === k ? 'active' : ''}" data-sub="${k}">${lbl}</button>`)
           .join('')}
       </div>
@@ -1581,6 +1581,13 @@
   }
 
   window.AppEvents = {
+    onZaloPreview(subKey, preview) {
+      if (!subKey) return;
+      state.zaloPreviews[subKey] = preview || '';
+      if (state.page === 'cv4' && state.subtabs.cv4 === subKey) {
+        renderCV4(document.getElementById('workspace-root'));
+      }
+    },
     onUpdateCheckResult(res) {
       state.updateCheck = res;
       if (res && res.ok) {

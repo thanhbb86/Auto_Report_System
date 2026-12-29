@@ -103,7 +103,7 @@ DASHBOARD_SCHEMA = [
         "subtasks": [
             {"sub_key": "khung_0730", "name": "4.1. Báo cáo sáng"},
             {"sub_key": "khung_1630", "name": "4.2. Báo cáo chiều"},
-            {"sub_key": "chot_cong_to", "name": "4.3. Sản lượng chốt công tơ"},
+            {"sub_key": "chot_cong_to", "name": "4.3. Chốt công tơ gửi Đại Ninh"},
         ],
     },
 ]
@@ -251,13 +251,13 @@ class DesktopAPI:
             zalo_cfg["send_method"] = "zalo_pc"
             changed = True
 
-        # Đảm bảo tồn tại công việc 4.3 (chot_cong_to)
+        # Đảm bảo tồn tại công việc 4.3 (chot_cong_to) và đồng bộ tên mới
         zalo_tasks = zalo_cfg.setdefault("tasks", {})
         if "chot_cong_to" not in zalo_tasks:
             zalo_tasks["chot_cong_to"] = {
                 "enabled": True,
                 "task_type": "excel_file",
-                "name": "Khung 3: Sản lượng chốt công tơ",
+                "name": "4.3 Chốt công tơ gửi Đại Ninh",
                 "schedule_times": ["00:05"],
                 "source_mode": "google_drive",
                 "google_sheet_id": ZaloReportSender.DEFAULT_CHOT_CONG_TO_SHEET_ID,
@@ -268,6 +268,17 @@ class DesktopAPI:
                 "message_template": ZaloReportSender.DEFAULT_CHOT_CONG_TO_TEMPLATE,
             }
             changed = True
+        else:
+            old_name = str(zalo_tasks["chot_cong_to"].get("name", "")).strip()
+            if old_name in (
+                "",
+                "Khung 3: Sản lượng chốt công tơ",
+                "Khung 3: Sản lượng chốt công tơ (Excel)",
+                "4.3 Sản lượng chốt công tơ",
+                "4.3. Sản lượng chốt công tơ",
+            ):
+                zalo_tasks["chot_cong_to"]["name"] = "4.3 Chốt công tơ gửi Đại Ninh"
+                changed = True
 
         app_set = cfg.setdefault("app_settings", {})
         if not app_set.get("update_source"):
@@ -774,6 +785,7 @@ class DesktopAPI:
                 ready, fpath, msg, summary, warns = sender.prepare_cv4_3_file_and_message(t_cfg, custom_creds_path=creds_path)
                 pv = f"[File Excel đính kèm]: {os.path.basename(fpath)} ({summary.get('Dung lượng', '')})\n[Sheet]: {summary.get('Danh sách Sheet', '')}\n[Người nhận]: {summary.get('Người nhận / Nhóm Zalo', '')}\n\n[Nội dung tin nhắn]:\n{msg}"
                 self._zalo_previews[sub_key] = pv
+                self._emit_js(f"window.AppEvents && window.AppEvents.onZaloPreview({json.dumps(sub_key)}, {json.dumps(pv, ensure_ascii=False)})")
                 self._log(f" -> [CV4:4.3] {pv}")
                 if ready:
                     return (True, "Sẵn sàng", f"Excel: {os.path.basename(fpath)}")
@@ -784,6 +796,7 @@ class DesktopAPI:
                 if warns:
                     pv += "\n\n[Lưu ý]:\n- " + "\n- ".join(warns)
                 self._zalo_previews[sub_key] = pv
+                self._emit_js(f"window.AppEvents && window.AppEvents.onZaloPreview({json.dumps(sub_key)}, {json.dumps(pv, ensure_ascii=False)})")
                 self._log(f" -> [CV4:{sub_key}] {msg}")
                 if ready:
                     return (True, "Sẵn sàng", "Đã trích xuất đủ số liệu")
@@ -981,7 +994,7 @@ class DesktopAPI:
             "alert": {
                 "group_key": "cv4",
                 "sub_key": "chot_cong_to",
-                "task_name": "4.3. Sản lượng chốt công tơ (Excel)",
+                "task_name": "4.3. Chốt công tơ gửi Đại Ninh",
                 "schedule_time": "00:05",
                 "remaining_mins": mins,
             },

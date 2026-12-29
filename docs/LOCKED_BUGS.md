@@ -2,6 +2,18 @@
 
 > Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
 
+## [29-12-2026] Zalo PC nhận nhầm cửa sổ IDE/Browser & không focus được trên Windows 11 (`zalo_sender.py / send_via_zalo_pc`)
+- **Triệu chứng:** Chạy Công việc 4 (đặc biệt CV4.3) không thấy Zalo PC bung lên hay gửi tin/file; phím tắt `Ctrl+F`/`Ctrl+V` bị gửi nhầm sang cửa sổ khác hoặc không tác dụng.
+- **Nguyên nhân gốc:**
+  1. `_enum_cb` lọc theo `"zalo" in title.lower() and "Chrome_WidgetWin" in cls_name` → bắt nhầm cửa sổ IDE/trình duyệt có chữ `zalo` trong tiêu đề (ví dụ `zalo_sender.py`) thay vì tiến trình `Zalo.exe`.
+  2. Gọi `SetForegroundWindow` từ worker thread nền không dùng `AttachThreadInput` bị Windows 11 chặn focus khi Zalo PC đang thu nhỏ.
+  3. Dán file trước khi dán text ở chế độ xem trước (`auto_send=False`) có thể khiến hộp thoại preview file chặn thao tác dán text; thiếu format `Preferred DropEffect` cạnh `CF_HDROP`.
+- **Cách khắc phục (`@FIXED`):**
+  1. `_find_zalo_pc_window`: Lọc đích danh tiến trình `zalo.exe` qua `QueryFullProcessImageNameW` + `Chrome_WidgetWin` + tiêu đề chính xác `Zalo`, ưu tiên cửa sổ chính hiển thị/thu nhỏ và diện tích lớn nhất.
+  2. `_bring_window_to_foreground`: Dùng `AttachThreadInput` + `SW_RESTORE`/`BringWindowToTop`/`SetForegroundWindow` có kiểm tra lại `GetForegroundWindow()`.
+  3. `copy_file_to_clipboard`: Ghi đủ `CF_HDROP` + `Preferred DropEffect` (`DROPEFFECT_COPY`) có retry khi clipboard bận; dán text trước rồi mới dán file đính kèm.
+- **Quy tắc khóa:** Giữ nguyên khối `@FIXED` của `_find_zalo_pc_window`, `_bring_window_to_foreground` và `send_via_zalo_pc` trong `zalo_sender.py`.
+
 ## [29-12-2026] Startup Hang / Freeze trên `pywebview 6.x` (`app_desktop.py`, `ui/app.js`)
 - **Triệu chứng:** Khi mở `BHPPReportAuto.exe`, ứng dụng bị treo rất lâu hoặc đơ cứng hoàn toàn ngay lúc khởi động.
 - **Nguyên nhân gốc:**

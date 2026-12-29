@@ -260,7 +260,7 @@
       "chot_cong_to": {
         "enabled": true,
         "task_type": "excel_file",
-        "name": "Khung 3: Sản lượng chốt công tơ",
+        "name": "4.3 Chốt công tơ gửi Đại Ninh",
         "schedule_times": ["00:05"],
         "source_mode": "google_drive",
         "google_sheet_id": "1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU",

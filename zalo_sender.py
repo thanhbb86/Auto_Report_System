@@ -132,7 +132,7 @@ class ZaloReportSender:
     @staticmethod
     def copy_file_to_clipboard(file_path: str):
         """
-        Sao chép tệp tin vào Windows Clipboard dưới định dạng CF_HDROP (DROPFILES)
+        Sao chép tệp tin vào Windows Clipboard dưới định dạng CF_HDROP (DROPFILES) + Preferred DropEffect (COPY)
         bằng Win32 API thuần (không PowerShell) để có thể dán (Ctrl+V) gửi file trực tiếp vào Zalo PC.
         """
         abs_path = os.path.abspath(file_path)
@@ -146,13 +146,24 @@ class ZaloReportSender:
         dropfiles_header = struct.pack("IiiII", 20, 0, 0, 0, 1)
         encoded_files = (abs_path + "\0\0").encode("utf-16-le")
         payload = dropfiles_header + encoded_files
+        cf_drop_effect = win32clipboard.RegisterClipboardFormat("Preferred DropEffect")
+        drop_copy = struct.pack("<I", 1)  # DROPEFFECT_COPY
 
-        win32clipboard.OpenClipboard()
-        try:
-            win32clipboard.EmptyClipboard()
-            win32clipboard.SetClipboardData(win32con.CF_HDROP, payload)
-        finally:
-            win32clipboard.CloseClipboard()
+        last_err = None
+        for _ in range(5):
+            try:
+                win32clipboard.OpenClipboard()
+                try:
+                    win32clipboard.EmptyClipboard()
+                    win32clipboard.SetClipboardData(win32con.CF_HDROP, payload)
+                    win32clipboard.SetClipboardData(cf_drop_effect, drop_copy)
+                finally:
+                    win32clipboard.CloseClipboard()
+                return
+            except Exception as ex:
+                last_err = ex
+                time.sleep(0.15)
+        raise RuntimeError(f"Không thể ghi file vào Windows Clipboard (Clipboard đang bận): {last_err}")
 
     # @FIXED [05-11-2026]: Loại bỏ phụ thuộc win32ui/mfc140u.dll bằng ctypes user32.keybd_event thuần - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
     @staticmethod
@@ -709,6 +720,108 @@ class ZaloReportSender:
         }
         return len(warnings) == 0 and file_size > 0, file_path, msg_text, summary, warnings
 
+    # @FIXED [29-12-2026]: Lọc đúng tiến trình Zalo.exe (tránh nhận nhầm cửa sổ IDE/Chrome có chữ 'zalo' trong tiêu đề) và dùng AttachThreadInput để ép focus cửa sổ Zalo PC trên Windows 11 - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
+    @staticmethod
+    def _get_process_basename(pid: int) -> str:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            sz = ctypes.c_ulong(512)
+            if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                return os.path.basename(buf.value).lower()
+            return ""
+        finally:
+            kernel32.CloseHandle(h)
+
+    @classmethod
+    def _find_zalo_pc_window(cls, allow_hidden: bool = False):
+        import win32gui
+        import win32process
+
+        candidates = []
+
+        def _enum_cb(hwnd, _):
+            cls_name = win32gui.GetClassName(hwnd)
+            if "Chrome_WidgetWin" not in cls_name:
+                return
+            title = win32gui.GetWindowText(hwnd).strip()
+            if title.lower() != "zalo":
+                return
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            proc_name = cls._get_process_basename(pid)
+            if proc_name != "zalo.exe":
+                return
+            is_vis = bool(win32gui.IsWindowVisible(hwnd))
+            is_iconic = bool(win32gui.IsIconic(hwnd))
+            if not is_vis and not allow_hidden:
+                return
+            try:
+                l, t, r, b = win32gui.GetWindowRect(hwnd)
+                area = max(0, r - l) * max(0, b - t)
+            except Exception:
+                area = 0
+            # Ưu tiên: cửa sổ đang hiển thị > đang thu nhỏ (main window) > diện tích lớn nhất (loại popup nhỏ 352x84)
+            score = (1 if is_vis else 0, 1 if is_iconic else 0, area)
+            candidates.append((score, hwnd))
+
+        win32gui.EnumWindows(_enum_cb, None)
+        if not candidates:
+            return None
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return candidates[0][1]
+
+    @classmethod
+    def _bring_window_to_foreground(cls, hwnd) -> bool:
+        import ctypes
+        import win32con
+        import win32gui
+        import win32process
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+
+        for _ in range(4):
+            try:
+                if win32gui.IsIconic(hwnd):
+                    win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+                else:
+                    win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+
+                fg_hwnd = win32gui.GetForegroundWindow()
+                if fg_hwnd == hwnd:
+                    return True
+
+                cur_tid = kernel32.GetCurrentThreadId()
+                fg_tid = win32process.GetWindowThreadProcessId(fg_hwnd)[0] if fg_hwnd else 0
+                tgt_tid = win32process.GetWindowThreadProcessId(hwnd)[0]
+
+                attached_fg = False
+                attached_tgt = False
+                try:
+                    if fg_tid and fg_tid != cur_tid:
+                        attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+                    if tgt_tid and tgt_tid != cur_tid and tgt_tid != fg_tid:
+                        attached_tgt = bool(user32.AttachThreadInput(cur_tid, tgt_tid, True))
+                    cls._send_keys_native("%")
+                    win32gui.BringWindowToTop(hwnd)
+                    win32gui.SetForegroundWindow(hwnd)
+                finally:
+                    if attached_tgt:
+                        user32.AttachThreadInput(cur_tid, tgt_tid, False)
+                    if attached_fg:
+                        user32.AttachThreadInput(cur_tid, fg_tid, False)
+            except Exception:
+                pass
+            time.sleep(0.35)
+            if win32gui.GetForegroundWindow() == hwnd:
+                return True
+        return win32gui.GetForegroundWindow() == hwnd
+
     def send_via_zalo_pc(
         self,
         recipients,
@@ -718,11 +831,11 @@ class ZaloReportSender:
     ) -> bool:
         """
         Gửi tin nhắn trực tiếp tới 1 hoặc nhiều Nhóm / Người nhận qua ứng dụng Zalo PC (Zalo.exe) cài trên Windows:
-        1. Gọi Zalo.exe để bung cửa sổ Zalo PC từ khay hệ thống (System Tray) lên tiền cảnh
-        2. Lặp qua từng người/nhóm: Dùng Ctrl+F -> dán tên -> Enter -> dán file (nếu có) & dán nội dung -> Enter
+        1. Tìm đúng cửa sổ tiến trình Zalo.exe (hoặc gọi Zalo.exe để bung lên từ khay hệ thống)
+        2. Ép focus cửa sổ Zalo PC lên tiền cảnh (AttachThreadInput + SW_RESTORE)
+        3. Lặp qua từng người/nhóm: ESC -> Ctrl+F -> dán tên -> Enter -> dán nội dung & dán file (nếu có) -> Enter
         """
         import win32gui
-        import win32con
         send_keys = self._send_keys_native
 
         recipient_list = self.parse_recipients_list(recipients, self.zalo_cfg.get("default_recipient", "My Documents"))
@@ -734,48 +847,33 @@ class ZaloReportSender:
             )
 
         print(f"[*] [Zalo PC] Đang kích hoạt cửa sổ ứng dụng Zalo PC ({zalo_exe}) cho {len(recipient_list)} người/nhóm...")
-        subprocess.Popen([zalo_exe])
-
-        # Chờ cửa sổ chính của Zalo PC xuất hiện (tối đa 15 giây)
-        target_hwnd = None
-        for _ in range(30):
-            def _enum_cb(hwnd, results):
-                if win32gui.IsWindowVisible(hwnd):
-                    title = win32gui.GetWindowText(hwnd).strip()
-                    cls_name = win32gui.GetClassName(hwnd)
-                    if title == "Zalo" or ("zalo" in title.lower() and "Chrome_WidgetWin" in cls_name):
-                        results.append(hwnd)
-
-            found = []
-            win32gui.EnumWindows(_enum_cb, found)
-            if found:
-                target_hwnd = found[0]
-                break
-            time.sleep(0.5)
+        target_hwnd = self._find_zalo_pc_window(allow_hidden=False)
+        if not target_hwnd:
+            subprocess.Popen([zalo_exe])
+            # Chờ cửa sổ chính của Zalo PC xuất hiện (tối đa 15 giây)
+            for attempt in range(30):
+                target_hwnd = self._find_zalo_pc_window(allow_hidden=(attempt >= 6))
+                if target_hwnd:
+                    break
+                time.sleep(0.5)
 
         if not target_hwnd:
-            raise RuntimeError("Không thể mở cửa sổ Zalo PC lên màn hình (có thể màn hình Windows đang bị khóa).")
+            raise RuntimeError("Không tìm thấy cửa sổ tiến trình Zalo.exe trên màn hình (có thể Zalo chưa đăng nhập hoặc màn hình Windows đang bị khóa).")
 
-        # Đưa cửa sổ Zalo PC lên phía trước
-        try:
-            if win32gui.IsIconic(target_hwnd):
-                win32gui.ShowWindow(target_hwnd, win32con.SW_RESTORE)
-            else:
-                win32gui.ShowWindow(target_hwnd, win32con.SW_SHOW)
-            send_keys("%")
-            win32gui.SetForegroundWindow(target_hwnd)
-        except Exception:
-            pass
-        time.sleep(1.2)
+        # Đưa cửa sổ Zalo PC lên tiền cảnh bằng AttachThreadInput
+        focused = self._bring_window_to_foreground(target_hwnd)
+        print(f"[{'✓' if focused else '!'}] [Zalo PC] Đã nhận diện cửa sổ Zalo.exe (hwnd={target_hwnd}, focused={focused})")
+        time.sleep(0.8)
 
         for r_idx, recipient in enumerate(recipient_list, start=1):
-            try:
-                win32gui.SetForegroundWindow(target_hwnd)
-            except Exception:
-                pass
+            if win32gui.GetForegroundWindow() != target_hwnd:
+                self._bring_window_to_foreground(target_hwnd)
+                time.sleep(0.3)
 
             print(f"[*] [Zalo PC] ({r_idx}/{len(recipient_list)}) Đang tìm hội thoại '{recipient}' (Ctrl+F)...")
             self.copy_text_to_clipboard(recipient.strip())
+            time.sleep(0.2)
+            send_keys("{ESC}")
             time.sleep(0.2)
             send_keys("^f")
             time.sleep(0.5)
@@ -788,31 +886,34 @@ class ZaloReportSender:
             send_keys("{ENTER}")
             time.sleep(1.2)
 
-            # Nếu có file đính kèm (Công việc 4.3), dán file qua CF_HDROP trước rồi gửi kèm nội dung văn bản
+            # Dán nội dung báo cáo trước (tránh hộp thoại preview file chặn thao tác dán text ở chế độ xem trước)
+            if message_text and message_text.strip():
+                print(f"[*] [Zalo PC] Đang dán nội dung báo cáo vào khung chat '{recipient}'...")
+                self.copy_text_to_clipboard(message_text)
+                time.sleep(0.3)
+                send_keys("^v")
+                time.sleep(0.8)
+                if auto_send:
+                    print(f"[*] [Zalo PC] Đang nhấn Enter để gửi tin nhắn tới '{recipient}'...")
+                    send_keys("{ENTER}")
+                    time.sleep(1.0)
+
+            # Nếu có file đính kèm (Công việc 4.3), dán file qua CF_HDROP + Preferred DropEffect
             if attachment_path and os.path.exists(attachment_path):
                 print(f"[*] [Zalo PC] Đang dán file đính kèm '{os.path.basename(attachment_path)}' vào khung chat '{recipient}'...")
                 self.copy_file_to_clipboard(attachment_path)
-                time.sleep(0.3)
+                time.sleep(0.35)
                 send_keys("^v")
-                time.sleep(1.5)
+                time.sleep(1.8)
                 if auto_send:
+                    print(f"[*] [Zalo PC] Đang nhấn Enter để gửi file đính kèm tới '{recipient}'...")
                     send_keys("{ENTER}")
                     time.sleep(1.5)
 
-            # Sao chép nội dung báo cáo vào Clipboard và dán (Ctrl+V) vào khung nhập tin nhắn
-            print(f"[*] [Zalo PC] Đang dán nội dung báo cáo vào khung chat '{recipient}'...")
-            self.copy_text_to_clipboard(message_text)
-            time.sleep(0.3)
-            send_keys("^v")
-            time.sleep(0.8)
-
             if not auto_send:
-                print(f"[!] [Zalo PC] Chế độ Xem trước đang bật: Đã dán sẵn nội dung vào ô chat '{recipient}' (chưa nhấn Enter gửi).")
+                print(f"[!] [Zalo PC] Chế độ Xem trước đang bật: Đã dán sẵn nội dung{' & file đính kèm' if attachment_path else ''} vào ô chat '{recipient}' (chưa nhấn Enter gửi).")
                 continue
 
-            print(f"[*] [Zalo PC] Đang nhấn Enter để gửi tới '{recipient}'...")
-            send_keys("{ENTER}")
-            time.sleep(1.3)
             print(f"[✓] [Zalo PC] ({r_idx}/{len(recipient_list)}) Đã gửi thành công tới '{recipient}' qua ứng dụng Zalo PC!")
 
         return True
