@@ -1,0 +1,36 @@
+# Python & Build Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+dist_installer/
+*.zip
+*.sha256
+build_meta.json
+*.egg-info/
+.venv/
+venv/
+
+# Secrets, Credentials & Signing Private Keys (NEVER COMMIT)
+*.pfx
+*.p12
+*.key
+*.pem
+*.pwd
+.env
+credentials.json
+bot_email_pxvh.json
+config.json
+
+# Runtime Data, Logs & Browser Profiles
+logs/
+temp_uploads/
+temp_downloads/
+browser_profile/
+browser_profile_*/
+crash_log.txt
+
+# Legacy Archive Copies
+auto_report_system_clean/
+auto_report_system_clean.zip

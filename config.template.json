@@ -1,0 +1,302 @@
+{
+  "email_config": {
+    "send_method": "owa_chrome",
+    "owa_url": "https://mail.vnpd.vn/owa/auth/logon.aspx?replaceCurrent=1&url=https%3a%2f%2fmail.vnpd.vn%2fowa%2f",
+    "owa_username": "",
+    "owa_password": "",
+    "sender_email": "",
+    "sender_name": "Nhà máy thủy điện Bắc Bình - VNPD",
+    "headless": false,
+    "auto_Click_send": false,
+    "credentials_file": "credentials.json",
+    "smtp_server": "smtp.gmail.com",
+    "smtp_port": 587,
+    "sender_app_password": "",
+    "auto_enabled": true,
+    "tasks": {
+      "bao_cao_1": {
+        "enabled": false,
+        "name": "Báo cáo 1: Vận hành sản xuất ngày (BCSX_NMD)",
+        "recipients": ["ktsx.genco1@gmail.com"],
+        "cc_list": [],
+        "subject_template": "Báo cáo vận hành sản xuất ngày {dd/mm/yyyy_yesterday}",
+        "body_template": "Kính gửi Phòng Kỹ thuật Sản xuất - GENCO1,\n\nNhà máy thủy điện Bắc Bình xin gửi Báo cáo vận hành sản xuất ngày {dd/mm/yyyy_yesterday} (file Excel đính kèm).\n\nTrân trọng!",
+        "schedule_times": ["02:00"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "local_file_path": "",
+        "files": [
+          {
+            "search_pattern": "BCSX_NMD_{yyyymmdd_yesterday}",
+            "fallback_pattern": "BCSX_NMD"
+          }
+        ]
+      },
+      "bao_cao_2": {
+        "enabled": false,
+        "name": "Báo cáo 2: Sản lượng năm/ngày (SL NAM)",
+        "recipients": ["pkt.vnpd@vnpd.vn"],
+        "cc_list": [],
+        "subject_template": "Báo cáo sản lượng ngày {dd/mm/yyyy_yesterday}",
+        "body_template": "Kính gửi Phòng Kỹ thuật - VNPD,\n\nNhà máy thủy điện Bắc Bình xin gửi Báo cáo sản lượng ngày {dd/mm/yyyy_yesterday} (file Excel đính kèm).\n\nTrân trọng!",
+        "schedule_times": ["02:00"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "local_file_path": "",
+        "files": [
+          {
+            "search_pattern": "SL NAM {YYYY}",
+            "fallback_pattern": "San Luong Nam {YYYY}"
+          }
+        ]
+      },
+      "bao_cao_3": {
+        "enabled": false,
+        "name": "Báo cáo 3: Tình hình vận hành & Bản chào giá (2 file)",
+        "recipients": ["pkt.vnpd@vnpd.vn"],
+        "cc_list": [],
+        "subject_template": "Báo cáo vận hành ngày {dd-1/mm/yyyy} và bản chào ngày {dd+1/mm/yyyy}",
+        "body_template": "Kính gửi Phòng Kỹ thuật - VNPD,\n\nNhà máy thủy điện Bắc Bình xin gửi Báo cáo tình hình vận hành ngày {dd-1/mm/yyyy} và Bản chào giá ngày {dd+1/mm/yyyy} (02 file Excel đính kèm).\n\nTrân trọng!",
+        "schedule_times": ["11:00"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "local_file_path": "",
+        "files": [
+          {
+            "search_pattern": "Bao cao tinh hinh van hanh cho cong ty {mm/dd_yesterday}",
+            "fallback_pattern": "Bao cao tinh hinh van hanh cho cong ty"
+          },
+          {
+            "search_pattern": "CG_G23000_{yyyy_mm_dd_tomorrow}",
+            "fallback_pattern": "CG_G23000"
+          }
+        ]
+      }
+    }
+  },
+  "nsmo_config": {
+    "login_url": "https://portal.nsmo.vn/Account/Login",
+    "cbtt_url": "https://cbtt.nsmo.vn/",
+    "username": "",
+    "password": "",
+    "credentials_file": "credentials.json",
+    "browser_channel": "chrome",
+    "headless": false,
+    "wait_after_select_seconds": 15,
+    "auto_Click_publish": false,
+    "auto_enabled": true,
+    "tasks": {
+      "thuy_van": {
+        "enabled": true,
+        "name": "Công bố vận hành 30 phút - Thông tin thủy văn",
+        "menu_parent": "CÔNG BỐ VẬN HÀNH 30 PHÚT",
+        "menu_child": "Thông tin thủy văn",
+        "unit_name": "Nhà máy thủy điện Bắc Bình",
+        "date_offset_days": 0,
+        "drive_search_name": "ThongTinThuyVan",
+        "file_name_pattern": "ThongTinThuyVan.xlsx",
+        "schedule_times": ["01:10", "07:10", "13:10", "19:10"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "target_url": "https://cbtt.nsmo.vn/thongtinthuyvan/index"
+      },
+      "nha_may_dien": {
+        "enabled": true,
+        "name": "Báo cáo sản xuất - Nhà máy điện",
+        "menu_parent": "BÁO CÁO SẢN XUẤT",
+        "menu_child": "Nhà máy điện",
+        "unit_name": "Nhà máy thủy điện Bắc Bình",
+        "date_offset_days": -1,
+        "drive_search_name": "BaoCaoSanXuatNhaMayDien-{yyyy-mm-dd}",
+        "file_name_pattern": "BaoCaoSanXuatNhaMayDien-{yyyy-mm-dd}.xlsx",
+        "schedule_times": ["02:35"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "target_url": "https://cbtt.nsmo.vn/BaoCaoSanXuatNhaMayDien"
+      },
+      "tram_dien": {
+        "enabled": true,
+        "name": "Báo cáo sản xuất - Trạm điện",
+        "menu_parent": "BÁO CÁO SẢN XUẤT",
+        "menu_child": "Trạm điện",
+        "unit_name": "Phía 110KV NMĐ Bắc Bình",
+        "date_offset_days": -1,
+        "drive_search_name": "BaoCaoSanXuatTram-{yyyy-mm-dd}",
+        "file_name_pattern": "BaoCaoSanXuatTram-{yyyy-mm-dd}.xlsx",
+        "schedule_times": ["02:38"],
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "target_url": "https://cbtt.nsmo.vn/BaoCaoSanXuatTram"
+      }
+    }
+  },
+  "webform_config": {
+    "browser_channel": "chrome",
+    "headless": false,
+    "auto_submit": false,
+    "credentials_file": "credentials.json",
+    "auto_enabled": true,
+    "tasks": {
+      "cv3_1": {
+        "enabled": true,
+        "configured": true,
+        "name": "Công việc 3.1: Hồ thủy điện Bộ Công Thương (hothuydien.atmt.gov.vn)",
+        "login_url": "https://hothuydien.atmt.gov.vn/admincp/default.aspx?page=login",
+        "monitoring_url": "https://hothuydien.atmt.gov.vn/admincp/default.aspx?page=hp_monitoring",
+        "username": "",
+        "password": "",
+        "reservoir_name": "Bắc Bình",
+        "drive_search_name": "thuyvan_hothuydien",
+        "sheet_name": "hothuydien",
+        "schedule_times": ["01:07", "07:07", "13:07", "19:07"],
+        "test_measurement_time": "Tự động (HH:00)",
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "headless": false,
+        "auto_submit": false
+      },
+      "cv3_2": {
+        "enabled": true,
+        "configured": true,
+        "name": "Công việc 3.2: CSDL Thủy điện Việt Nam (thuydienvietnam.vn)",
+        "login_url": "https://thuydienvietnam.vn/login.html",
+        "monitoring_url": "https://thuydienvietnam.vn/index.html#timkiemnhom/62e1baaf632062c3ac6e68",
+        "username": "",
+        "password": "",
+        "reservoir_name": "Bắc Bình",
+        "drive_search_name": "thuyvan_thuydienvietnam",
+        "sheet_name": "thuydienvietnam",
+        "schedule_times": ["01:08", "07:08", "13:08", "19:08"],
+        "test_measurement_time": "Tự động (01/07/13/19h)",
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "headless": false,
+        "auto_submit": false
+      },
+      "cv3_3": {
+        "enabled": true,
+        "configured": true,
+        "name": "Công việc 3.3: PMIS - QLKT VNPD (qlkt.vnpd.vn)",
+        "login_url": "https://qlkt.vnpd.vn/qlkt/tmsLogin.jsf",
+        "monitoring_url": "https://qlkt.vnpd.vn/qlkt/sxd/tv_hochua_24h.jsf",
+        "username": "",
+        "password": "",
+        "subsystem_name": "Quản lý sản xuất điện",
+        "reservoir_name": "BẮC BÌNH",
+        "drive_search_name": "thuyvan_pmis",
+        "sheet_name": "pmis",
+        "schedule_times": ["01:09", "07:09", "13:09", "19:09"],
+        "test_measurement_time": "Tự động (01/07/13/19h)",
+        "source_mode": "google_drive",
+        "google_drive_folder_url": "",
+        "google_drive_url": "",
+        "local_file_path": "",
+        "headless": false,
+        "auto_submit": false
+      }
+    }
+  },
+  "zalo_config": {
+    "send_method": "hybrid_web_first",
+    "zalo_pc_path": "",
+    "browser_channel": "chrome",
+    "headless": false,
+    "auto_send": false,
+    "credentials_file": "credentials.json",
+    "default_recipient": "My Documents",
+    "source_mode": "google_drive",
+    "drive_search_name": "Bao cao cho Lanh dao nha may qua Zalo",
+    "sheet_name": "data",
+    "google_drive_folder_url": "",
+    "google_drive_url": "",
+    "local_file_path": "",
+    "auto_enabled": true,
+    "tasks": {
+      "khung_0730": {
+        "enabled": true,
+        "name": "Khung 1: Báo cáo sáng (07:30)",
+        "schedule_times": ["07:30"],
+        "recipient_name": "My Documents",
+        "recipients": ["My Documents"],
+        "generator_row": 3,
+        "default_shift_staff": "",
+        "default_equipment_status": "bình thường",
+        "message_template": "Báo cáo sáng {A3}: MNHĐN lúc 07h00: {B3} m; Qv: {C3} m3/s; Qvtb: {D3} m3/s; MNHBB: {E3} m. SL 171ĐN: {G2} MWh, SL 171BB: {H2} MWh. Tổn thất: {K2} %. Sản lượng từ đầu tháng đến hết ngày {A2} là: {I2} MWh. Sản lượng từ đầu năm đến hết ngày {A2} là: {J2} MWh. {TO_MAY}. Ca đêm: {CA_TRUC}. Hệ thống thiết bị: {THIET_BI}.",
+        "generator_cells": "L3, M3, N3",
+        "generator_style": "morning",
+        "shift_cell": "O3",
+        "equip_cell": "P3",
+        "manual_cells": {"P3": "bình thường"},
+        "visible_manual_cells": ["D3", "O3", "P3"]
+      },
+      "khung_1630": {
+        "enabled": true,
+        "name": "Khung 2: Báo cáo chiều (16:30)",
+        "schedule_times": ["16:30"],
+        "recipient_name": "My Documents",
+        "recipients": ["My Documents"],
+        "generator_row": 10,
+        "default_shift_staff": "",
+        "default_equipment_status": "Bình thường",
+        "message_template": "Báo cáo anh chiều {A10}: MNHĐN 16h00 : {B10} m, Qv ={C10} m3/s; MNHBB: {D10} m. {TO_MAY}. Ca đêm: {CA_TRUC}. Hệ thống thiết bị: {THIET_BI}.",
+        "generator_cells": "E10, F10, G10",
+        "generator_style": "afternoon",
+        "shift_cell": "H10",
+        "equip_cell": "I10",
+        "manual_cells": {"I10": "Bình thường"},
+        "visible_manual_cells": ["B10", "C10", "H10", "I10"]
+      },
+      "chot_cong_to": {
+        "enabled": true,
+        "task_type": "excel_file",
+        "name": "Khung 3: Sản lượng chốt công tơ (Excel)",
+        "schedule_times": ["00:05"],
+        "source_mode": "google_drive",
+        "google_sheet_id": "1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU",
+        "google_drive_url": "https://docs.google.com/spreadsheets/d/1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU/edit",
+        "local_file_path": "",
+        "recipient_name": "My Documents",
+        "recipients": ["My Documents"],
+        "message_template": "Kính gửi anh sản lượng chốt công tơ cuối ngày {dd/mm/yyyy_yesterday}"
+      }
+    }
+  },
+  "auth_config": {
+    "users": {
+      "Admin": {
+        "salt": "a044c294c29b30a91e3a43e3feefcb3c",
+        "hash": "4688421eb5af7dd1130f21a802b3c67542ffafd6fcf334f01019990432ecef09",
+        "iterations": 200000
+      },
+      "Operater": {
+        "salt": "c121f23e2daa0c61cecf972523eb51bc",
+        "hash": "e32dfd7c65f79342fcddd5c1a3d9667fdd5953e4c5b3ff3ae147cc0c1e1f647c",
+        "iterations": 200000
+      }
+    }
+  },
+  "app_settings": {
+    "last_role": "Admin",
+    "remember_login": false,
+    "autostart_windows": false,
+    "minimize_to_tray": true,
+    "notify_on_success": true,
+    "notify_on_error": true,
+    "pre_alert_enabled": true,
+    "pre_alert_minutes": 5,
+    "autostart": false,
+    "theme": "dark",
+    "update_source": "https://api.github.com/repos/thanhbb86/Auto_Report_System/releases/latest",
+    "github_token": ""
+  }
+}

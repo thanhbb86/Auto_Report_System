@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BHPP Report Auto — Bảng Điều Khiển Trung Tâm</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== LEFT SIDEBAR ==================== -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="brand-box">
+        <img id="brand-logo" class="brand-logo" src="logo.png" alt="BHPP Logo" onerror="this.style.display='none'" />
+        <div>
+          <div class="brand-title">BHPP REPORT AUTO</div>
+          <div class="brand-sub" id="app-version-label">VNPD Ops Console v2.0</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="sidebar-nav">
+        <div class="nav-section-label">Giám sát</div>
+        <button class="nav-item active" data-page="dashboard" type="button">
+          <span class="nav-ico" data-icon="dashboard"></span>
+          <span>Dashboard Tổng Quan</span>
+          <span class="nav-badge" id="badge-dash">12</span>
+        </button>
+
+        <div class="nav-section-label">4 Nhóm Công Việc</div>
+        <button class="nav-item" data-page="cv1" type="button">
+          <span class="nav-ico" data-icon="mail"></span>
+          <span>CV 1: Email OWA</span>
+          <span class="nav-badge" id="badge-cv1">3</span>
+        </button>
+        <button class="nav-item" data-page="cv2" type="button">
+          <span class="nav-ico" data-icon="globe"></span>
+          <span>CV 2: Upload NSMO</span>
+          <span class="nav-badge" id="badge-cv2">3</span>
+        </button>
+        <button class="nav-item" data-page="cv3" type="button">
+          <span class="nav-ico" data-icon="fileText"></span>
+          <span>CV 3: Web Form TV</span>
+          <span class="nav-badge" id="badge-cv3">3</span>
+        </button>
+        <button class="nav-item" data-page="cv4" type="button">
+          <span class="nav-ico" data-icon="messageSquare"></span>
+          <span>CV 4: Báo Cáo Zalo</span>
+          <span class="nav-badge" id="badge-cv4">3</span>
+        </button>
+
+        <div class="nav-section-label">Hệ thống</div>
+        <button class="nav-item" data-page="admin" type="button">
+          <span class="nav-ico" data-icon="shield"></span>
+          <span>Quản Trị Hệ Thống</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sched-pill" title="Trạng thái bộ lập lịch chạy nền">
+          <span class="pulse-dot" id="sched-dot"></span>
+          <span id="sched-status-text">Lập lịch nền đang hoạt động</span>
+        </div>
+
+        <div class="role-card-mini">
+          <div class="role-avatar" id="sidebar-role-avatar" data-icon="user"></div>
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="sidebar-role-name">Admin</div>
+            <div style="font-size:11px;color:var(--color-muted-foreground)" id="sidebar-role-desc">Toàn quyền</div>
+          </div>
+          <button class="btn btn-icon btn-sm" id="btn-switch-account" title="Đổi tài khoản" aria-label="Đổi tài khoản" type="button" data-icon="logOut"></button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN COLUMN ==================== -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="topbar-title" id="topbar-title">Dashboard Quản Lý Tổng Quan</div>
+          <div class="topbar-sub" id="topbar-sub">Theo dõi thời gian thực và điều khiển 4 nhóm công việc tự động hóa</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-sm" id="btn-theme-toggle" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng / Tối" type="button">
+            <span id="theme-toggle-ico"></span>
+            <span id="theme-toggle-txt">Sáng</span>
+          </button>
+          <button class="btn btn-primary btn-sm" id="btn-save-all" type="button">
+            <span data-icon="save"></span>
+            <span>Lưu cấu hình</span>
+          </button>
+          <button class="btn btn-danger btn-sm" id="btn-quit-app" title="Thoát hoàn toàn ứng dụng" type="button">
+            <span data-icon="xCircle"></span>
+            <span>Thoát</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace-scroll" id="workspace-root" tabindex="-1">
+        <!-- Dynamic page content rendered here -->
+      </main>
+
+      <!-- LIVE LOG CONSOLE -->
+      <section class="log-drawer" id="log-drawer" aria-label="Nhật ký hệ thống">
+        <div class="log-header">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span data-icon="terminal"></span>
+            <span>Nhật ký Kiểm tra Số liệu &amp; Thực thi</span>
+            <span class="badge badge-muted mono" id="log-count-badge">0 dòng</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn btn-sm" id="btn-clear-logs" type="button">Xóa nhật ký</button>
+            <button class="btn btn-sm" id="btn-toggle-logs" type="button">Thu gọn</button>
+          </div>
+        </div>
+        <div class="log-body" id="log-body"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== LOGIN MODAL ==================== -->
+  <div class="modal-overlay hidden" id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="modal-card">
+      <div class="modal-banner">
+        <img src="logo.png" class="brand-logo" alt="Logo" onerror="this.style.display='none'" />
+        <div>
+          <div id="login-title" style="font-size:15px;font-weight:700;color:#F8FAFC">ĐĂNG NHẬP HỆ THỐNG VNPD</div>
+          <div style="font-size:11.5px;color:#94A3B8">Phân quyền 2 vai trò: Admin (Quản trị) &amp; Operater (Vận hành)</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="role-choice-grid" id="login-role-grid">
+          <button type="button" class="role-choice selected" data-role="Admin">
+            <div style="display:flex;align-items:center;gap:6px;font-weight:700;color:var(--color-foreground);margin-bottom:4px">
+              <span data-icon="shield" style="color:var(--color-accent)"></span>
+              <span>Admin</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--color-muted-foreground)">Toàn quyền cấu hình hệ thống, Drive API, đổi mật khẩu và 4 công việc.</div>
+          </button>
+          <button type="button" class="role-choice" data-role="Operater">
+            <div style="display:flex;align-items:center;gap:6px;font-weight:700;color:var(--color-foreground);margin-bottom:4px">
+              <span data-icon="sliders" style="color:var(--color-info)"></span>
+              <span>Operater</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--color-muted-foreground)">Cấu hình &amp; vận hành CV1–CV4. Khóa mục Drive API và Hành vi ứng dụng.</div>
+          </button>
+        </div>
+
+        <div class="field" style="margin-bottom:10px">
+          <label for="login-password">Mật khẩu tài khoản <strong id="login-role-label">Admin</strong></label>
+          <div class="input-row">
+            <input type="password" id="login-password" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+            <button type="button" class="btn btn-icon" id="btn-toggle-login-pw" aria-label="Hiện/ẩn mật khẩu"></button>
+          </div>
+        </div>
+
+        <label class="checkbox-row" style="margin-bottom:8px">
+          <input type="checkbox" id="login-remember" />
+          <span>Ghi nhớ phiên đăng nhập cho các lần mở sau</span>
+        </label>
+
+        <div id="login-error" class="hidden" style="color:var(--color-destructive);font-size:12px;font-weight:600;margin-top:6px"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-login-cancel">Thoát ứng dụng</button>
+        <button type="button" class="btn btn-primary" id="btn-login-submit">
+          <span data-icon="lock"></span>
+          <span>Đăng nhập</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PASTE JSON CREDENTIALS MODAL ==================== -->
+  <div class="modal-overlay hidden" id="paste-creds-modal" role="dialog" aria-modal="true" aria-labelledby="paste-creds-title">
+    <div class="modal-card" style="max-width:580px">
+      <div class="modal-banner">
+        <span data-icon="key" style="color:var(--color-accent)"></span>
+        <div>
+          <div id="paste-creds-title" style="font-size:14px;font-weight:700;color:#F8FAFC">Dán nội dung khóa Google Drive API (credentials.json)</div>
+          <div style="font-size:11.5px;color:#94A3B8">Dán nguyên văn JSON Service Account từ Google Cloud Console</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <textarea id="paste-creds-textarea" class="mono" style="min-height:200px" placeholder='{"type": "service_account", "client_email": "...", ...}'></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-paste-cancel">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btn-paste-save">Lưu credentials.json</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PRE-ALERT YELLOW FLASHING MODAL ==================== -->
+  <div class="modal-overlay hidden" id="pre-alert-modal" role="alertdialog" aria-modal="true">
+    <div class="alert-modal-card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+        <span data-icon="alertTriangle" style="color:#B45309"></span>
+        <div style="font-size:15px;font-weight:800;color:#78350F" id="pre-alert-title">CẢNH BÁO: SẮP ĐẾN GIỜ GỬI BÁO CÁO</div>
+      </div>
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:6px" id="pre-alert-msg"></div>
+      <div style="font-size:12px;color:#451A03;margin-bottom:14px" id="pre-alert-time"></div>
+      <div style="display:flex;justify-content:space-between;gap:8px">
+        <button type="button" class="btn btn-info" id="btn-alert-goto" style="background:#0284C7;color:#fff;border-color:#0284C7">
+          <span data-icon="search"></span>
+          <span>Mở công việc &amp; Kiểm tra ngay</span>
+        </button>
+        <button type="button" class="btn" id="btn-alert-dismiss" style="background:#D97706;color:#fff;border-color:#D97706">
+          <span>Đã hiểu / Đóng</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CLOSE / TRAY CONFIRM MODAL ==================== -->
+  <div class="modal-overlay hidden" id="close-modal" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:450px">
+      <div class="modal-banner">
+        <span data-icon="alertTriangle" style="color:var(--color-warning)"></span>
+        <div>
+          <div style="font-size:14px;font-weight:700;color:#F8FAFC">Đóng cửa sổ BHPP Report Auto</div>
+          <div style="font-size:11.5px;color:#94A3B8">Chọn thu nhỏ chạy nền hoặc thoát hoàn toàn ứng dụng</div>
+        </div>
+      </div>
+      <div class="modal-body" style="font-size:13px;color:var(--color-muted-foreground)">
+        <p style="margin:0 0 8px"><strong style="color:var(--color-foreground)">Thu nhỏ xuống khay hệ thống:</strong> Ẩn giao diện, vẫn giữ lịch chạy tự động &amp; cảnh báo.</p>
+        <p style="margin:0"><strong style="color:var(--color-foreground)">Thoát hoàn toàn:</strong> Dừng toàn bộ tiến trình lập lịch ngầm và đóng ứng dụng.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-close-cancel">Hủy</button>
+        <button type="button" class="btn btn-info" id="btn-close-tray">Thu nhỏ xuống khay</button>
+        <button type="button" class="btn btn-danger" id="btn-close-quit">Thoát hoàn toàn</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

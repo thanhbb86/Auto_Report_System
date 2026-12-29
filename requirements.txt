@@ -1,0 +1,29 @@
+# ==============================================================================
+# DANH SÁCH THƯ VIỆN PYTHON CẦN THIẾT - HỆ THỐNG BÁO CÁO TỰ ĐỘNG VNPD (v2.0)
+# ==============================================================================
+
+# 1. Giao diện Desktop hiện đại (WebView2 + HTML5/CSS/JS UI/UX Pro Max)
+pywebview>=5.0.0
+
+# 2. Trình duyệt tự động hóa (Gửi Webmail OWA, Upload NSMO, Điền 3 Web Form thủy văn, Zalo Web)
+playwright>=1.40.0
+
+# 3. Xử lý bảng tính Excel (nhẹ, không kéo theo pandas/numpy C-extension nặng)
+openpyxl>=3.1.0
+
+# 4. Kết nối Google Drive API & Google Sheets
+google-api-python-client>=2.100.0
+google-auth>=2.20.0
+google-auth-oauthlib>=1.0.0
+google-auth-httplib2>=0.2.0
+
+# 5. Hình ảnh & Khay hệ thống Windows (System Tray)
+pillow>=10.0.0
+pystray>=0.19.0
+
+# 6. Tương tác hệ thống Windows (Clipboard, Win32 GUI, Registry opt-in)
+pywin32>=306
+
+# 7. Quản lý lập lịch chạy định kỳ & Gửi HTTP request
+schedule>=1.2.2
+requests>=2.31.0
