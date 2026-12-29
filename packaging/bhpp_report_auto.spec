@@ -70,6 +70,7 @@ with open(ver_info_path, "w", encoding="utf-8") as f:
 """
     )
 
+# @FIXED [29-12-2026]: Không đưa 'unittest' vào EXCLUDES vì googleapiclient -> httplib2 -> pyparsing.testing yêu cầu unittest lúc runtime trong .exe - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
 # 3. Loại bỏ thư viện C-extension nặng không cần thiết để giảm bề mặt quét AV
 EXCLUDES = [
     "pandas",
@@ -78,7 +79,6 @@ EXCLUDES = [
     "matplotlib",
     "tkinter",
     "_tkinter",
-    "unittest",
     "pytest",
     "IPython",
     "jupyter",
@@ -112,6 +112,7 @@ hiddenimports = [
     "schedule",
     "requests",
     "playwright.sync_api",
+    "unittest",
     "version",
     "updater",
 ] + collect_submodules("webview.platforms")
