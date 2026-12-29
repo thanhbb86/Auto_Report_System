@@ -141,3 +141,12 @@ auto_report_system/
 | **Playwright Chromium trên máy cài bộ cài mới** | Bản `.exe` mở Chrome thất bại nếu máy chưa có Chrome/Chromium | Cấu hình sẵn dùng trình duyệt hệ thống (`channel="chrome"`, fallback `channel="msedge"` có sẵn trên mọi Windows 10/11) nên không cần tải thêm 150MB Chromium khi cài đặt. |
 | **Mất cấu hình cũ khi chuyển từ Portable sang bản cài đặt** | Người dùng phải nhập lại URL/lịch/tài khoản | `app_paths.py` tự động dò và copy 1 lần `config.json` / `credentials.json` từ thư mục cũ (nếu có) sang `%LOCALAPPDATA%\BHPPReportAuto\`, kèm chức năng Export/Import cấu hình trong Tab Quản trị. |
 | **Hồi quy các lỗi đã khóa `@FIXED`** | Tái phát lỗi DNS NSMO, timeout `networkidle`, OWA Modern, Trạm điện B61/B62 | Giữ nguyên 100% logic các hàm `@FIXED` trong các module backend; chỉ wrap gọi từ `app_desktop.py` (pywebview bridge). |
+
+---
+
+## Trạng thái bàn giao phiên gần nhất (2026-12-29)
+- **Đã hoàn thành:** Nâng cấp trọn bộ lên **v2.0.3** (`pywebview` UI/UX Pro Max, bỏ CV3.4, ẩn CV1.3 giữ nguyên cấu hình, thêm CV4.3 gửi file Excel chốt công tơ qua Zalo PC, tinh gọn CV4 chỉ dùng Zalo PC, hoàn thiện quản trị 2 vai trò Admin/Operater PBKDF2, tích hợp In-Place Auto-Updater qua GitHub Releases, đóng gói Inno Setup 6 cài mặc định tại `C:\BHPPReportAuto` ký số SHA-256 + DigiCert Timestamp, và sửa triệt để lỗi treo khởi động `pywebview 6.x`).
+- **GitHub & Phát hành:** Kho Public https://github.com/thanhbb86/Auto_Report_System (nhánh `main`, commit `4d64b80`) — Release mới nhất: https://github.com/thanhbb86/Auto_Report_System/releases/tag/v2.0.3 (`OK=True`, không cần Token).
+- **Kiểm định thực tế:** `inject_pywebview` `0.05ms`, cửa sổ WebView2 nạp trong `0.89s`, chạy mượt trên máy đang bật Kaspersky (0 cảnh báo/cách ly), kiểm định bảo mật lưu tại `docs/SECURITY_AV_AUDIT.md`.
+- **Tồn đọng:** Không có lỗi chặn; bản cài đặt trên `C:\BHPPReportAuto` sẵn sàng cập nhật 1-click lên `v2.0.3` (hoặc cài qua `dist_installer/BHPPReportAuto_Setup_v2.0.3.exe`).
+- **Bước tiếp theo ưu tiên:** Người dùng nghiệm thu vận hành thực tế `v2.0.3` trên `C:\BHPPReportAuto` (đặc biệt CV4.3 gửi file Excel qua Zalo PC) hoặc yêu cầu bổ sung tính năng mới.

@@ -37,10 +37,10 @@
 
   const PAGE_META = {
     dashboard: ['Dashboard Quản Lý Tổng Quan', 'Theo dõi trạng thái thời gian thực và điều khiển các công việc tự động hóa'],
-    cv1: ['Công Việc 1: Gửi Email Báo Cáo (OWA)', 'Tự động tìm file từ Google Drive / máy tính, kiểm tra Excel và gửi qua OWA Chrome'],
+    cv1: ['Công Việc 1: Gửi Email Báo Cáo', 'Tự động tìm file từ Google Drive / máy tính, kiểm tra Excel và gửi qua OWA Chrome'],
     cv2: ['Công Việc 2: Upload Biểu Mẫu NSMO', 'Đăng nhập portal.nsmo.vn, điều hướng cbtt.nsmo.vn, kiểm tra và công bố 3 biểu mẫu'],
     cv3: ['Công Việc 3: Điền 3 Web Form Thủy Văn', 'Tự động điền số liệu định kỳ 01h / 07h / 13h / 19h lên 3 cổng thông tin thủy văn'],
-    cv4: ['Công Việc 4: Báo Cáo Zalo PC (4.1, 4.2 & 4.3)', 'Gửi báo cáo sáng/chiều và file Excel chốt công tơ cuối ngày qua ứng dụng Zalo PC (Zalo.exe)'],
+    cv4: ['Công Việc 4: Báo Cáo Zalo PC', 'Gửi báo cáo sáng/chiều và file Excel chốt công tơ cuối ngày qua ứng dụng Zalo PC (Zalo.exe)'],
     admin: ['Quản Trị Hệ Thống & Phân Quyền', 'Quản lý tài khoản Admin / Operater, khóa Google Drive API và hành vi ứng dụng'],
   };
 
@@ -68,6 +68,10 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function stripTitleParens(val) {
+    return String(val == null ? '' : val).replace(/\s*\([^)]*\)/g, '').trim();
   }
 
   function isAdmin() {
@@ -369,9 +373,9 @@
   function renderCV1(root) {
     const ec = state.config.email_config;
     const allCv1Tabs = [
-      ['bao_cao_1', '1.1 BCSX_NMD (02:00)'],
-      ['bao_cao_2', '1.2 SL NAM (02:00)'],
-      ['bao_cao_3', '1.3 VH & Bản chào giá (11:00)'],
+      ['bao_cao_1', '1.1 BCSX_NMD'],
+      ['bao_cao_2', '1.2 SL NAM'],
+      ['bao_cao_3', '1.3 VH & Bản chào giá'],
     ].filter(([k]) => ec.tasks && ec.tasks[k] && !ec.tasks[k].hidden);
 
     if (!allCv1Tabs.some(([k]) => k === state.subtabs.cv1) && allCv1Tabs.length > 0) {
@@ -385,7 +389,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${window.icon('mail')}<span>Cấu hình chung Webmail OWA (mail.vnpd.vn)</span></div>
+            <div class="card-title">${window.icon('mail')}<span>Cấu hình chung Webmail OWA</span></div>
             <div class="card-subtitle">Hỗ trợ tự động nhận diện cả OWA Modern &amp; OWA Classic</div>
           </div>
           <label class="switch-wrap">
@@ -412,7 +416,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${esc(t.name || activeKey)}</div>
+            <div class="card-title">${esc(stripTitleParens(t.name || activeKey))}</div>
             <div class="card-subtitle">Cấu hình người nhận, tiêu đề động và nguồn file Excel đính kèm</div>
           </div>
           <label class="switch-wrap">
@@ -525,7 +529,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${window.icon('globe')}<span>Cấu hình chung Cổng NSMO (portal.nsmo.vn &amp; cbtt.nsmo.vn)</span></div>
+            <div class="card-title">${window.icon('globe')}<span>Cấu hình chung Cổng NSMO</span></div>
             <div class="card-subtitle">Tích hợp tự động fallback DNS IP 113.20.126.82 và bù ô B61/B62 Trạm điện</div>
           </div>
           <label class="switch-wrap">
@@ -553,7 +557,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${esc(t.name || activeKey)}</div>
+            <div class="card-title">${esc(stripTitleParens(t.name || activeKey))}</div>
             <div class="card-subtitle">URL đích: <span class="mono">${esc(t.target_url || '')}</span></div>
           </div>
           <label class="switch-wrap">
@@ -668,7 +672,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${esc(t.name || activeKey)}</div>
+            <div class="card-title">${esc(stripTitleParens(t.name || activeKey))}</div>
             <div class="card-subtitle">Cổng: <span class="mono">${esc(t.monitoring_url || '')}</span></div>
           </div>
           <label class="switch-wrap">
@@ -845,7 +849,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${window.icon('messageSquare')}<span>Cấu hình chung Công việc 4 — Zalo PC (Zalo.exe)</span></div>
+            <div class="card-title">${window.icon('messageSquare')}<span>Cấu hình chung Công việc 4 — Zalo PC</span></div>
             <div class="card-subtitle">Gửi tin nhắn và file Excel trực tiếp qua ứng dụng Zalo PC cài trên Windows</div>
           </div>
           <div style="display:flex;align-items:center;gap:12px">
@@ -873,7 +877,7 @@
       </div>
 
       <div class="subtabs">
-        ${[['khung_0730', '4.1 Báo cáo sáng (07:30)'], ['khung_1630', '4.2 Báo cáo chiều (16:30)'], ['chot_cong_to', '4.3 Sản lượng chốt công tơ (Excel)']]
+        ${[['khung_0730', '4.1 Báo cáo sáng'], ['khung_1630', '4.2 Báo cáo chiều'], ['chot_cong_to', '4.3 Sản lượng chốt công tơ']]
           .map(([k, lbl]) => `<button type="button" class="subtab-btn ${activeKey === k ? 'active' : ''}" data-sub="${k}">${lbl}</button>`)
           .join('')}
       </div>
@@ -881,7 +885,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="card-title">${esc(t.name || activeKey)}</div>
+            <div class="card-title">${esc(stripTitleParens(t.name || activeKey))}</div>
             <div class="card-subtitle">${is43 ? 'Xuất Excel từ Google Sheet ID giữ tên gốc + gửi kèm nội dung chốt công tơ ngày hôm qua' : 'Đọc số liệu thủy văn / sản lượng từ Sheet và suy luận trạng thái tổ máy'}</div>
           </div>
           <label class="switch-wrap">

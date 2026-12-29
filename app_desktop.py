@@ -101,9 +101,9 @@ DASHBOARD_SCHEMA = [
         "cfg_section": "zalo_config",
         "title": "CÔNG VIỆC 4: Báo Cáo Zalo",
         "subtasks": [
-            {"sub_key": "khung_0730", "name": "4.1. Báo cáo sáng (07:30)"},
-            {"sub_key": "khung_1630", "name": "4.2. Báo cáo chiều (16:30)"},
-            {"sub_key": "chot_cong_to", "name": "4.3. Sản lượng chốt công tơ (Excel)"},
+            {"sub_key": "khung_0730", "name": "4.1. Báo cáo sáng"},
+            {"sub_key": "khung_1630", "name": "4.2. Báo cáo chiều"},
+            {"sub_key": "chot_cong_to", "name": "4.3. Sản lượng chốt công tơ"},
         ],
     },
 ]
@@ -257,7 +257,7 @@ class DesktopAPI:
             zalo_tasks["chot_cong_to"] = {
                 "enabled": True,
                 "task_type": "excel_file",
-                "name": "Khung 3: Sản lượng chốt công tơ (Excel)",
+                "name": "Khung 3: Sản lượng chốt công tơ",
                 "schedule_times": ["00:05"],
                 "source_mode": "google_drive",
                 "google_sheet_id": ZaloReportSender.DEFAULT_CHOT_CONG_TO_SHEET_ID,

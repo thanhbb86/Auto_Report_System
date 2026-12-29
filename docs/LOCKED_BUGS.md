@@ -1,5 +1,7 @@
 # LOCKED BUGS — BHPP Report Auto
 
+> Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
+
 ## [29-12-2026] Startup Hang / Freeze trên `pywebview 6.x` (`app_desktop.py`, `ui/app.js`)
 - **Triệu chứng:** Khi mở `BHPPReportAuto.exe`, ứng dụng bị treo rất lâu hoặc đơ cứng hoàn toàn ngay lúc khởi động.
 - **Nguyên nhân gốc:**
@@ -12,3 +14,35 @@
   3. Gọi `evaluate_js` ngoài luồng UI, khởi tạo `pystray` trên daemon thread sau khi WebView2 sẵn sàng, và gán `storage_path` riêng tại `%LOCALAPPDATA%\BHPPReportAuto\webview_cache`.
   4. Chuyển polling JS sang chuỗi `setTimeout` không chồng chéo và chỉ re-render Dashboard khi payload đổi diff.
 - **Quy tắc khóa:** Tuyệt đối không gắn thuộc tính public (không có dấu `_`) chứa đối tượng `webview.Window` hay `pystray.Icon` lên `DesktopAPI`.
+
+## [17-11-2026] Timeout `#lnkHdrattachfile` trên OWA Modern (`email_sender.py / send_via_owa_chrome`)
+- **Triệu chứng:** CV1.1/1.2 dừng với lỗi `waiting for locator("#lnkHdrattachfile")`.
+- **Cách sửa (`@FIXED`):** Tự động nhận diện song song OWA Modern (Rich UI: `input[type="file"]`, `aria-label="Đến"`, `div[role="textbox"]`, `button[aria-label="Gửi"]`) và OWA Classic (`#lnkHdr...`).
+
+## [13-11-2026] Đồng bộ Dashboard 2 chiều & trạng thái lịch (`app_desktop.py`, `scheduler_service.py`)
+- **Triệu chứng:** Toggle subtask bị trơ khi nhóm cha tắt; trạng thái theo mốc giờ không đồng bộ.
+- **Cách sửa (`@FIXED`):** Khi bật subtask mà nhóm cha đang tắt thì tự bật nhóm cha & reload scheduler; `record_task_status` tự suy luận và lưu thêm key `group:sub:slot_time`.
+
+## [13-11-2026] Sai ô sản lượng & lỗi đỏ Điện áp MBA Trạm điện (`nsmo_data_checker.py / validate_tram_dien_excel`)
+- **Triệu chứng:** Báo thiếu B61/B62 và web NSMO báo lỗi đỏ `Điện áp MBA` khi upload Trạm điện.
+- **Cách sửa (`@FIXED`):** Kiểm tra A giao/A nhận tại `M61`/`M62`, tự động điền `0` vào `B61`/`B62` trước khi upload.
+
+## [12-11-2026] Không tìm thấy file `SL NAM` trên Drive (`email_sender.py`, `nsmo_data_checker.py`)
+- **Triệu chứng:** Không khớp `SL NAM 2026` với `San Luong Nam 2026.xlsx` trong Google Drive folder.
+- **Cách sửa (`@FIXED`):** Mở rộng từ viết tắt 2 chiều trong `_expand_report_candidates` + quét trực tiếp folder Drive kết hợp `normalize_match_key`.
+
+## [09-11-2026] Lỗi DNS, Timeout `networkidle` & Kẹt trang chủ NSMO (`nsmo_uploader.py`)
+- **Triệu chứng:** `net::ERR_NAME_NOT_RESOLVED`, timeout `networkidle`, kẹt trang chủ `cbtt.nsmo.vn`.
+- **Cách sửa (`@FIXED`):**
+  - `_get_browser_args`: Tự kiểm tra DNS, fallback `--host-resolver-rules` trỏ IP `113.20.126.82` / `113.20.126.81`.
+  - `_wait_page_ready`: Dùng `wait_for_load_state("load", timeout=15000)` thay vì `networkidle`.
+  - `_navigate_to_cbtt_module`: Điều hướng thẳng URL đích (`DEFAULT_TARGET_URLS`) + tự tái xác thực SSO.
+
+## [07-11-2026] Icon Taskbar Windows (`app_desktop.py`)
+- **Cách sửa (`@FIXED`):** Gọi `ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("vnpd.bhpp.reportauto.app.v2")` ngay đầu file để Taskbar hiển thị đúng logo ứng dụng.
+
+## [05-11-2026] Lỗi `mfc140u.dll` & Clipboard Zalo PC (`zalo_sender.py`)
+- **Cách sửa (`@FIXED`):** Loại bỏ `win32ui`/`pywinauto`, dùng `_send_keys_native` bằng `ctypes.windll.user32.keybd_event` thuần và fallback Clipboard kép.
+
+## [05-11-2026] Kẹt màn hình tra cứu & không lưu Giờ đo CV3.1 (`webform_filler.py`)
+- **Cách sửa (`@FIXED`):** Mở thẳng `&do=form` + fallback `+ Thêm mới` và đồng bộ Giờ đo qua jQuery `bootstrap-timepicker` API (`tp.hour/tp.minute/tp.update()`).

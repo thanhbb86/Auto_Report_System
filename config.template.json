@@ -16,7 +16,7 @@
     "tasks": {
       "bao_cao_1": {
         "enabled": false,
-        "name": "Báo cáo 1: Vận hành sản xuất ngày (BCSX_NMD)",
+        "name": "Báo cáo 1: Vận hành sản xuất ngày",
         "recipients": ["ktsx.genco1@gmail.com"],
         "cc_list": [],
         "subject_template": "Báo cáo vận hành sản xuất ngày {dd/mm/yyyy_yesterday}",
@@ -34,7 +34,7 @@
       },
       "bao_cao_2": {
         "enabled": false,
-        "name": "Báo cáo 2: Sản lượng năm/ngày (SL NAM)",
+        "name": "Báo cáo 2: Sản lượng năm/ngày",
         "recipients": ["pkt.vnpd@vnpd.vn"],
         "cc_list": [],
         "subject_template": "Báo cáo sản lượng ngày {dd/mm/yyyy_yesterday}",
@@ -53,7 +53,7 @@
       "bao_cao_3": {
         "enabled": false,
         "hidden": true,
-        "name": "Báo cáo 3: Tình hình vận hành & Bản chào giá (2 file)",
+        "name": "Báo cáo 3: Tình hình vận hành & Bản chào giá",
         "recipients": ["pkt.vnpd@vnpd.vn"],
         "cc_list": [],
         "subject_template": "Báo cáo vận hành ngày {dd-1/mm/yyyy} và bản chào ngày {dd+1/mm/yyyy}",
@@ -147,7 +147,7 @@
       "cv3_1": {
         "enabled": true,
         "configured": true,
-        "name": "Công việc 3.1: Hồ thủy điện Bộ Công Thương (hothuydien.atmt.gov.vn)",
+        "name": "Công việc 3.1: Hồ thủy điện Bộ Công Thương",
         "login_url": "https://hothuydien.atmt.gov.vn/admincp/default.aspx?page=login",
         "monitoring_url": "https://hothuydien.atmt.gov.vn/admincp/default.aspx?page=hp_monitoring",
         "username": "",
@@ -167,7 +167,7 @@
       "cv3_2": {
         "enabled": true,
         "configured": true,
-        "name": "Công việc 3.2: CSDL Thủy điện Việt Nam (thuydienvietnam.vn)",
+        "name": "Công việc 3.2: CSDL Thủy điện Việt Nam",
         "login_url": "https://thuydienvietnam.vn/login.html",
         "monitoring_url": "https://thuydienvietnam.vn/index.html#timkiemnhom/62e1baaf632062c3ac6e68",
         "username": "",
@@ -187,7 +187,7 @@
       "cv3_3": {
         "enabled": true,
         "configured": true,
-        "name": "Công việc 3.3: PMIS - QLKT VNPD (qlkt.vnpd.vn)",
+        "name": "Công việc 3.3: PMIS - QLKT VNPD",
         "login_url": "https://qlkt.vnpd.vn/qlkt/tmsLogin.jsf",
         "monitoring_url": "https://qlkt.vnpd.vn/qlkt/sxd/tv_hochua_24h.jsf",
         "username": "",
@@ -225,7 +225,7 @@
     "tasks": {
       "khung_0730": {
         "enabled": true,
-        "name": "Khung 1: Báo cáo sáng (07:30)",
+        "name": "Khung 1: Báo cáo sáng",
         "schedule_times": ["07:30"],
         "recipient_name": "My Documents",
         "recipients": ["My Documents"],
@@ -242,7 +242,7 @@
       },
       "khung_1630": {
         "enabled": true,
-        "name": "Khung 2: Báo cáo chiều (16:30)",
+        "name": "Khung 2: Báo cáo chiều",
         "schedule_times": ["16:30"],
         "recipient_name": "My Documents",
         "recipients": ["My Documents"],
@@ -260,7 +260,7 @@
       "chot_cong_to": {
         "enabled": true,
         "task_type": "excel_file",
-        "name": "Khung 3: Sản lượng chốt công tơ (Excel)",
+        "name": "Khung 3: Sản lượng chốt công tơ",
         "schedule_times": ["00:05"],
         "source_mode": "google_drive",
         "google_sheet_id": "1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU",
