@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Script dong goi, ky so Authenticode SHA-256 va phat hanh GitHub Release tu dong
     cho BHPP Report Auto (Windows PowerShell 5.1).
@@ -172,8 +172,11 @@ if ($SetupExePath -and (Test-Path $SetupExePath)) {
 }
 
 $existingRelease = $false
-gh release view $TagName --repo $RepoSlug >$null 2>&1
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& gh release view $TagName --repo $RepoSlug 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) { $existingRelease = $true }
+$ErrorActionPreference = $prevEap
 
 if ($existingRelease) {
     gh release upload $TagName @Assets --repo $RepoSlug --clobber
