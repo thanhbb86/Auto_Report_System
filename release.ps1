@@ -131,8 +131,35 @@ if ($IsccExe) {
     $SetupExePath = $null
 }
 
+function Remove-BuildArtifacts {
+    param(
+        [string]$Root,
+        [string]$SetupPath,
+        [string[]]$TempFiles
+    )
+    Write-Host "[Cleanup] Dang don thu muc tam (build, dist) de khong giu ban portable..." -ForegroundColor Yellow
+    foreach ($dirName in @("build", "dist")) {
+        $targetDir = Join-Path $Root $dirName
+        if (Test-Path -LiteralPath $targetDir) {
+            Remove-Item -LiteralPath $targetDir -Recurse -Force
+        }
+    }
+    if ($SetupPath -and (Test-Path -LiteralPath $SetupPath)) {
+        foreach ($f in $TempFiles) {
+            if ($f -and (Test-Path -LiteralPath $f)) {
+                Remove-Item -LiteralPath $f -Force
+            }
+        }
+    }
+}
+
 if ($LocalOnly) {
-    Write-Host "`n[HOAN TAT - LOCAL ONLY] Goi cap nhat & bo cai da san sang tai: $OutDir" -ForegroundColor Green
+    Remove-BuildArtifacts -Root $RootDir -SetupPath $SetupExePath -TempFiles @($ZipPath, $ShaPath, $ManifestPath)
+    if ($SetupExePath -and (Test-Path -LiteralPath $SetupExePath)) {
+        Write-Host "`n[HOAN TAT - LOCAL ONLY] Bo cai duy nhat da san sang tai: $SetupExePath" -ForegroundColor Green
+    } else {
+        Write-Host "`n[HOAN TAT - LOCAL ONLY] Khong co Setup.exe, giu goi cap nhat tai: $OutDir" -ForegroundColor Yellow
+    }
     exit 0
 }
 
@@ -188,7 +215,12 @@ if ($LASTEXITCODE -ne 0) {
     throw "Tao / cap nhat GitHub Release that bai!"
 }
 
+Remove-BuildArtifacts -Root $RootDir -SetupPath $SetupExePath -TempFiles @($ZipPath, $ShaPath, $ManifestPath)
+
 Write-Host "`n============================================================" -ForegroundColor Green
 Write-Host "  [THANH CONG] Da phat hanh $TagName!" -ForegroundColor Green
+if ($SetupExePath -and (Test-Path -LiteralPath $SetupExePath)) {
+    Write-Host "  File cai dat duy nhat (local): $SetupExePath" -ForegroundColor Green
+}
 Write-Host "  URL: https://github.com/$RepoSlug/releases/tag/$TagName" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green

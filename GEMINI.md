@@ -21,6 +21,7 @@
 - CV1.3 (`bao_cao_3`) đặt `"hidden": true` (ẩn trên UI/lập lịch, **không xóa** khỏi config); CV3 chỉ gồm 3.1–3.3 (đã xóa 3.4); CV4 chỉ dùng **Zalo PC (`Zalo.exe`)**, gồm 4.1, 4.2 và 4.3 (`chot_cong_to`, Google Sheet `1wA8Wg7HneXY3_vtm866-35tST2sXwQWLLogqiYeZUVU`, giữ tên file gốc + ngày hôm qua).
 - Quản trị chỉ có 2 vai trò `Admin` & `Operater` (không có `User`); dữ liệu nhạy cảm (`config.json`, `credentials.json`, `*.pfx`, `*.key`) tuyệt đối không commit và không đóng gói vào `.exe`/`Setup.exe`.
 - Không dùng `pandas`/`numpy`/`tkinter` trong bundle; bộ cài Inno Setup 6 cài mặc định tại `C:\BHPPReportAuto`, Autostart mặc định bỏ tích (`Flags: unchecked`).
+- **Quy tắc đóng gói & xuất bản (chỉ 1 file `.exe`, không bản portable):** Từ nay khi sửa code chỉ chỉnh sửa mã nguồn và xuất duy nhất **1 file cài đặt `.exe`** (`BHPPReportAuto_Setup_vX.Y.Z.exe` biên dịch bằng Inno Setup 6 từ build tạm PyInstaller `--onedir --noupx` đã ký số SHA-256). **Không xuất/không giữ lại bản portable** (`dist/`, thư mục chạy rời, file build tạm `build/`) sau khi build để tránh làm nặng dự án.
 
 ## 5. Sensitive Areas & Locked Bugs
 - **TUYỆT ĐỐI KHÔNG gắn thuộc tính public (không có dấu `_`) chứa `webview.Window` hay `pystray.Icon` lên `DesktopAPI`** (sẽ gây deadlock `pywebview 6.x` lúc khởi động).
