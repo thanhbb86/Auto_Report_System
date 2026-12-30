@@ -399,7 +399,7 @@
         </div>
         <div class="form-grid-3">
           <div class="field"><label>Tài khoản OWA</label><input type="text" id="cv1-user" value="${esc(ec.owa_username)}" /></div>
-          <div class="field"><label>Mật khẩu OWA</label><input type="password" id="cv1-pass" value="${esc(ec.owa_password)}" /></div>
+          <div class="field"><label>Mật khẩu OWA</label><div class="input-row"><input type="password" id="cv1-pass" value="${esc(ec.owa_password)}" /><button type="button" class="btn btn-icon" data-toggle-pw="cv1-pass" title="Hiện mật khẩu" aria-label="Hiện/ẩn mật khẩu">${window.icon('eye')}</button></div></div>
           <div class="field" style="justify-content:flex-end;gap:8px">
             <label class="checkbox-row"><input type="checkbox" id="cv1-show-browser" ${!ec.headless ? 'checked' : ''} /><span>Hiển thị trình duyệt Chrome khi chạy</span></label>
             <label class="checkbox-row"><input type="checkbox" id="cv1-auto-send" ${ec.auto_Click_send ? 'checked' : ''} /><span>Tự động nhấn nút Gửi (bỏ tích = xem trước)</span></label>
@@ -539,7 +539,7 @@
         </div>
         <div class="form-grid-3">
           <div class="field"><label>Tài khoản NSMO</label><input type="text" id="cv2-user" value="${esc(nc.username)}" /></div>
-          <div class="field"><label>Mật khẩu NSMO</label><input type="password" id="cv2-pass" value="${esc(nc.password)}" /></div>
+          <div class="field"><label>Mật khẩu NSMO</label><div class="input-row"><input type="password" id="cv2-pass" value="${esc(nc.password)}" /><button type="button" class="btn btn-icon" data-toggle-pw="cv2-pass" title="Hiện mật khẩu" aria-label="Hiện/ẩn mật khẩu">${window.icon('eye')}</button></div></div>
           <div class="field"><label>Chờ tải trang sau khi chọn đơn vị (giây)</label><input type="number" id="cv2-wait" min="5" max="60" value="${esc(nc.wait_after_select_seconds || 15)}" /></div>
           <div class="field full" style="flex-direction:row;gap:20px;flex-wrap:wrap">
             <label class="checkbox-row"><input type="checkbox" id="cv2-show-browser" ${!nc.headless ? 'checked' : ''} /><span>Hiển thị trình duyệt Chrome khi chạy</span></label>
@@ -682,7 +682,7 @@
         </div>
         <div class="form-grid">
           <div class="field"><label>Tài khoản đăng nhập</label><input type="text" id="cv3-user" value="${esc(t.username || '')}" /></div>
-          <div class="field"><label>Mật khẩu</label><input type="password" id="cv3-pass" value="${esc(t.password || '')}" /></div>
+          <div class="field"><label>Mật khẩu</label><div class="input-row"><input type="password" id="cv3-pass" value="${esc(t.password || '')}" /><button type="button" class="btn btn-icon" data-toggle-pw="cv3-pass" title="Hiện mật khẩu" aria-label="Hiện/ẩn mật khẩu">${window.icon('eye')}</button></div></div>
           <div class="field"><label>Tên hồ chứa</label><input type="text" id="cv3-res" value="${esc(t.reservoir_name || '')}" /></div>
           ${activeKey === 'cv3_3' ? `<div class="field"><label>Phân hệ PMIS</label><input type="text" id="cv3-subsys" value="${esc(t.subsystem_name || 'Quản lý sản xuất điện')}" /></div>` : ''}
           <div class="field"><label>Giờ đo khi chạy thử</label>
@@ -1537,6 +1537,19 @@
     document.getElementById('btn-login-cancel').addEventListener('click', () => {
       if (state.loginModeSwitch) document.getElementById('login-modal').classList.add('hidden');
       else api().quit_app();
+    });
+
+    // Password visibility toggle for CV1–CV3 (delegated, zero listener leak)
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-toggle-pw]');
+      if (!btn) return;
+      const input = document.getElementById(btn.getAttribute('data-toggle-pw'));
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.innerHTML = window.icon(show ? 'eyeOff' : 'eye');
+      btn.title = show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+      btn.setAttribute('aria-pressed', String(show));
     });
 
     // Paste creds modal
