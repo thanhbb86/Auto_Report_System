@@ -2,6 +2,12 @@
 
 > Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
 
+## [31-12-2026] CV3.3 PMIS báo `Timeout 30000ms exceeded` dù đã lưu thành công (`webform_filler.py / run_cv3_3_pmis`)
+- **Triệu chứng:** Khi chạy tự động CV3.3 (`auto_submit=true`) trên `qlkt.vnpd.vn`, Dashboard báo `Lỗi: : Timeout 30000ms exceeded.` dù máy chủ PMIS đã lưu xong số liệu (`Ghi thành công!`).
+- **Nguyên nhân gốc:** Hàm `PrimeFaces.widget.DataTable.updateRow()` trên `qlkt.vnpd.vn` dùng `g.replaceWith(a); h.replaceWith(f);` khi cập nhật dòng vừa lưu làm **mất thuộc tính `data-ri`** trên thẻ `<tr>`. Lệnh `wait_for_function` cũ chỉ tìm `tr[data-ri='${ri}']` nên luôn trả về `null` và kẹt đủ 30 giây.
+- **Cách khắc phục (`@FIXED`):** Lưu thêm `target_idx` song song `target_ri`; khi mở chế độ sửa và chờ AJAX lưu xong, tra lại dòng dự phòng theo nội dung cột Giờ đo (`targetHour`) và `rowIdx`; đợi `0.35s` sau `check_btn.click()` trước khi kiểm tra `PrimeFaces.ajax.Queue.isEmpty()`, vẫn giữ kiểm tra lỗi `.ui-messages-error, .ui-growl-message-error`.
+- **Quy tắc khóa:** Giữ nguyên 2 khối `# @FIXED [31-12-2026]` trong `run_cv3_3_pmis` tại `webform_filler.py`.
+
 ## [30-12-2026] Shortcut Desktop vẫn giữ icon cũ sau khi Auto-Update (`updater.py / prepare_and_launch_inplace_update`)
 - **Triệu chứng:** Sau khi cập nhật tại chỗ lên `v2.0.7` (có đổi `app_icon.ico`), shortcut Desktop `BHPP Report Auto` vẫn hiển thị biểu tượng xanh cũ do Windows Shell Icon Cache lưu theo đường dẫn `BHPPReportAuto.exe`.
 - **Cách khắc phục (`@FIXED`):** Trong helper `.bat` của `updater.py`, bổ sung lệnh `%SystemRoot%\System32\ie4uinit.exe -show` ngay sau khi `robocopy` ghi đè thành công để Windows làm mới cache icon cho shortcut mà không cần khởi động lại Explorer hay dùng `taskkill /F`.

@@ -1255,6 +1255,7 @@ class WebFormFiller:
                             pass
                         time.sleep(2.0)
 
+                # @FIXED [31-12-2026]: PrimeFaces updateRow() trên qlkt.vnpd.vn làm mất thuộc tính data-ri sau khi lưu -> định vị dòng dự phòng theo rowIdx/giờ đo để tránh Timeout 30000ms - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
                 # 4. Tìm đúng dòng mốc thời gian (01:00, 07:00, 13:00, 19:00) trong bảng đóng băng bên trái
                 row_meta = page.evaluate(
                     """(targetHour) => {
@@ -1262,51 +1263,62 @@ class WebFormFiller:
                             document.querySelectorAll("tbody[id$='timeMeter_frozenTbody'] > tr")
                         );
                         let targetRi = null;
+                        let targetIdx = -1;
                         let rowDate = '';
                         const available = [];
-                        for (const tr of frozenRows) {
+                        frozenRows.forEach((tr, idx) => {
                             const ri = tr.getAttribute('data-ri');
                             const dText = tr.children[1] ? tr.children[1].innerText.trim() : '';
                             const hText = tr.children[2] ? tr.children[2].innerText.trim() : '';
                             available.push(hText);
                             if (hText === targetHour) {
                                 targetRi = ri;
+                                targetIdx = idx;
                                 rowDate = dText;
                             }
-                        }
+                        });
                         const rightThs = Array.from(
                             document.querySelectorAll(
                                 "div[id$='timeMeter'] thead:not([id$='frozenThead']):not(.ui-datatable-scrollable-theadclone) th"
                             )
                         ).map(th => th.innerText.replace(/\\s+/g, ' ').trim());
-                        return { targetRi, rowDate, available, rightThs };
+                        return { targetRi, targetIdx, rowDate, available, rightThs };
                     }""",
                     target_time_str
                 )
 
                 target_ri = row_meta["targetRi"]
+                target_idx = row_meta["targetIdx"]
                 right_ths = row_meta["rightThs"]
-                if target_ri is None:
+                if target_idx < 0:
                     self._save_screenshot(page, "cv3_3_row_not_found")
                     raise RuntimeError(
                         f"Không tìm thấy dòng Giờ đo '{target_time_str}' trên bảng Thủy văn 24h "
                         f"(các dòng hiện có: {row_meta['available']})."
                     )
 
-                print(f"[✓] Đã xác định dòng nhập liệu: data-ri={target_ri} (Ngày {row_meta['rowDate']} - Giờ {target_time_str}).")
+                print(f"[✓] Đã xác định dòng nhập liệu: idx={target_idx}, data-ri={target_ri} (Ngày {row_meta['rowDate']} - Giờ {target_time_str}).")
 
                 # 5. Nhấp biểu tượng cây bút đầu dòng (.ui-row-editor-pencil) để mở các ô nhập trên dòng đó
-                frozen_row_loc = page.locator(f"tbody[id$='timeMeter_frozenTbody'] > tr[data-ri='{target_ri}']").first
+                if target_ri is not None:
+                    frozen_row_loc = page.locator(f"tbody[id$='timeMeter_frozenTbody'] > tr[data-ri='{target_ri}']").first
+                else:
+                    frozen_row_loc = page.locator("tbody[id$='timeMeter_frozenTbody'] > tr").nth(target_idx)
                 pencil_btn = frozen_row_loc.locator("a.ui-row-editor-pencil").first
                 if pencil_btn.is_visible():
                     print("[*] Đang nhấp biểu tượng chỉnh sửa đầu dòng để mở ô nhập liệu...")
                     pencil_btn.click()
                     page.wait_for_function(
-                        """(ri) => {
-                            const tr = document.querySelector(`tbody[id$='timeMeter_frozenTbody'] > tr[data-ri='${ri}']`);
-                            return tr && tr.classList.contains('ui-row-editing');
+                        """({ri, idx, targetHour}) => {
+                            const rows = Array.from(document.querySelectorAll("tbody[id$='timeMeter_frozenTbody'] > tr"));
+                            let tr = (ri !== null && ri !== undefined)
+                                ? rows.find(r => r.getAttribute('data-ri') === String(ri))
+                                : null;
+                            if (!tr) tr = rows.find(r => r.children[2] && r.children[2].innerText.trim() === targetHour);
+                            if (!tr && idx >= 0 && idx < rows.length) tr = rows[idx];
+                            return !!(tr && tr.classList.contains('ui-row-editing'));
                         }""",
-                        arg=target_ri,
+                        arg={"ri": target_ri, "idx": target_idx, "targetHour": target_time_str},
                         timeout=15000
                     )
                     time.sleep(0.6)
@@ -1321,9 +1333,14 @@ class WebFormFiller:
 
                 # 6. Điền 12 thông số thủy văn (B2 -> K2, bỏ qua L2 & M2, điền N2 & O2)
                 print("[*] Đang điền 12 chỉ tiêu thủy văn lên dòng tương ứng (bỏ qua Khối lượng nước vào/ra)...")
-                data_row_loc = page.locator(
-                    f"div[id$='timeMeter'] tbody:not([id$='frozenTbody']) > tr[data-ri='{target_ri}']"
-                ).first
+                if target_ri is not None:
+                    data_row_loc = page.locator(
+                        f"div[id$='timeMeter'] tbody:not([id$='frozenTbody']) > tr[data-ri='{target_ri}']"
+                    ).first
+                else:
+                    data_row_loc = page.locator(
+                        "div[id$='timeMeter'] tbody:not([id$='frozenTbody']) > tr"
+                    ).nth(target_idx)
 
                 for cell_addr, default_col, header_kw, label_vn, _ in self.PMIS_FIELD_MAP:
                     val_str = field_values[cell_addr]
@@ -1363,24 +1380,37 @@ class WebFormFiller:
                 print("[*] Đang nhấp biểu tượng Lưu (dấu tích ✓) ở đầu dòng để lưu số liệu...")
                 check_btn = frozen_row_loc.locator("a.ui-row-editor-check").first
                 check_btn.click()
+                # Chờ ngắn để PrimeFaces đưa request rowEdit vào AJAX Queue trước khi kiểm tra trạng thái hoàn tất
+                time.sleep(0.35)
 
+                # @FIXED [31-12-2026]: PrimeFaces updateRow() thay <tr> và xóa thuộc tính data-ri sau khi lưu -> tra lại dòng theo giờ đo / rowIdx để tránh Timeout 30000ms - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
                 # Chờ PrimeFaces hoàn tất lưu AJAX (dòng thoát khỏi class 'ui-row-editing')
                 page.wait_for_function(
-                    """(ri) => {
-                        const tr = document.querySelector(`tbody[id$='timeMeter_frozenTbody'] > tr[data-ri='${ri}']`);
+                    """({ri, idx, targetHour}) => {
                         const qEmpty = !window.PrimeFaces || !window.PrimeFaces.ajax || window.PrimeFaces.ajax.Queue.isEmpty();
-                        return qEmpty && tr && !tr.classList.contains('ui-row-editing');
+                        if (!qEmpty) return false;
+                        const rows = Array.from(document.querySelectorAll("tbody[id$='timeMeter_frozenTbody'] > tr"));
+                        let tr = (ri !== null && ri !== undefined)
+                            ? rows.find(r => r.getAttribute('data-ri') === String(ri))
+                            : null;
+                        if (!tr) tr = rows.find(r => r.children[2] && r.children[2].innerText.trim() === targetHour);
+                        if (!tr && idx >= 0 && idx < rows.length) tr = rows[idx];
+                        return !!(tr && !tr.classList.contains('ui-row-editing'));
                     }""",
-                    arg=target_ri,
+                    arg={"ri": target_ri, "idx": target_idx, "targetHour": target_time_str},
                     timeout=30000
                 )
-                time.sleep(1.5)
+                time.sleep(1.0)
 
                 err_msg_loc = page.locator(".ui-messages-error, .ui-growl-message-error")
                 if err_msg_loc.count() > 0 and err_msg_loc.first.is_visible():
                     err_txt = err_msg_loc.first.inner_text().strip()
                     self._save_screenshot(page, "cv3_3_save_error")
                     raise RuntimeError(f"Hệ thống PMIS QLKT báo lỗi khi lưu dòng: {err_txt}")
+
+                info_msg_loc = page.locator(".ui-growl-message")
+                if info_msg_loc.count() > 0 and info_msg_loc.first.is_visible():
+                    print(f"[✓] Phản hồi từ PMIS: {info_msg_loc.first.inner_text().strip()}")
 
                 self._save_screenshot(page, "cv3_3_submitted")
                 print(
