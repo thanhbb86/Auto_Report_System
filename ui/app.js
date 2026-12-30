@@ -1661,7 +1661,8 @@
     state.credsStatus = st.creds_status;
     state.autostartOs = !!st.autostart_os;
 
-    document.getElementById('app-version-label').textContent = `VNPD Ops Console v${state.version}`;
+    const verLabel = document.getElementById('app-version-label');
+    if (verLabel) verLabel.textContent = `VNPD Ops Console v${state.version}`;
     applyTheme(st.theme || 'dark');
     updateSidebarRoleUI();
     renderCurrentPage();

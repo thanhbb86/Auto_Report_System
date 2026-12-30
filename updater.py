@@ -549,6 +549,8 @@ def prepare_and_launch_inplace_update(
             ")\r\n"
             "\r\n"
             'echo [%DATE% %TIME%] Cap nhat thanh cong len v%NEW_VERSION%! Khoi dong lai "%MAIN_EXE%"...>>"%LOG_FILE%"\r\n'
+            # @FIXED [30-12-2026]: Lam moi Windows Shell Icon Cache sau khi ghi de EXE de shortcut Desktop/Start Menu nhan bieu tuong moi - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
+            'if exist "%SystemRoot%\\System32\\ie4uinit.exe" "%SystemRoot%\\System32\\ie4uinit.exe" -show >nul 2>&1\r\n'
             'if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%" >nul 2>&1\r\n'
             'if exist "%STAGING_ROOT%" rmdir /S /Q "%STAGING_ROOT%" >nul 2>&1\r\n'
             "\r\n"

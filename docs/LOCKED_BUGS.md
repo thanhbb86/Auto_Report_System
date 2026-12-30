@@ -2,6 +2,11 @@
 
 > Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
 
+## [30-12-2026] Shortcut Desktop vẫn giữ icon cũ sau khi Auto-Update (`updater.py / prepare_and_launch_inplace_update`)
+- **Triệu chứng:** Sau khi cập nhật tại chỗ lên `v2.0.7` (có đổi `app_icon.ico`), shortcut Desktop `BHPP Report Auto` vẫn hiển thị biểu tượng xanh cũ do Windows Shell Icon Cache lưu theo đường dẫn `BHPPReportAuto.exe`.
+- **Cách khắc phục (`@FIXED`):** Trong helper `.bat` của `updater.py`, bổ sung lệnh `%SystemRoot%\System32\ie4uinit.exe -show` ngay sau khi `robocopy` ghi đè thành công để Windows làm mới cache icon cho shortcut mà không cần khởi động lại Explorer hay dùng `taskkill /F`.
+- **Quy tắc khóa:** Giữ nguyên dòng `ie4uinit.exe -show` trong `prepare_and_launch_inplace_update` tại `updater.py`.
+
 ## [29-12-2026] File Excel CV4.3 giữ công thức `IMPORTRANGE`/`TODAY()-1` khi xuất từ Google Sheet (`zalo_sender.py / flatten_excel_formulas_to_values`)
 - **Triệu chứng:** File `Số liệu công tơ 171M và 171DP1.xlsx` xuất từ Google Sheet gửi qua Zalo vẫn chứa công thức `=IFERROR(__xludf.DUMMYFUNCTION("ARRAYFORMULA(IMPORTRANGE(...))"), ...)` tại `B4:E5` và `=today()-1` tại `A2`.
 - **Cách khắc phục (`@FIXED`):** Thêm `flatten_excel_formulas_to_values()` trong `zalo_sender.py` và gọi tự động trong `prepare_cv4_3_file_and_message()`: thay mọi ô công thức sang giá trị đã tính (values-only) bằng ghi nguyên tử `.tmp.xlsx`, giữ nguyên 100% định dạng (`#,##0.0`, `dd"/"mm"/"yyyy`), merge cells, font và viền.

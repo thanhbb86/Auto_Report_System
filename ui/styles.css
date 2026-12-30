@@ -142,10 +142,20 @@ html, body {
 .brand-box {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  justify-content: center;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--color-border);
   min-height: var(--topbar-h);
+}
+
+.brand-banner {
+  display: block;
+  width: 100%;
+  max-height: 112px;
+  object-fit: contain;
+  background: #FFFFFF;
+  border-radius: 8px;
+  padding: 5px 8px;
 }
 
 .brand-logo {
