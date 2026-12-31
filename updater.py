@@ -144,6 +144,7 @@ class _NoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
             new_host = urllib.parse.urlparse(newurl).netloc.lower()
             if orig_host != new_host:
                 new_req.remove_header("Authorization")
+                new_req.remove_header("X-github-api-version")
                 new_req.remove_header("X-GitHub-Api-Version")
                 new_req.add_header("Accept", "*/*")
         return new_req
