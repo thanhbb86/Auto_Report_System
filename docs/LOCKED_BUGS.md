@@ -2,6 +2,13 @@
 
 > Bắt buộc đối chiếu tài liệu này trước khi chỉnh sửa bất kỳ module backend hoặc `app_desktop.py` nào. Mọi khối đánh dấu `# @FIXED` trong mã nguồn là vùng khóa.
 
+## [31-12-2026] Số liệu nhập tay CV4.1/4.2 không được nhận khi chạy tự động nếu không bấm `Đọc Sheet & Tạo tin nhắn xem trước` (`app_desktop.py`, `ui/app.js`)
+- **Triệu chứng:** Khi người dùng nhập tay giá trị ghi đè vào các ô của CV4.1 (`khung_0730`) / CV4.2 (`khung_1630`) rồi đóng/chuyển tab hoặc để lịch tự động chạy mà không bấm nút `Đọc Sheet & Tạo tin nhắn xem trước`, `config.json` không cập nhật nên bộ lập lịch vẫn lấy giá trị cũ.
+- **Cách khắc phục (`@FIXED`):**
+  1. `app_desktop.py`: Thêm `DesktopAPI.save_cv4_manual_cells(sub_key, manual_cells, visible_manual_cells)` ghi nguyên tử `config.json` dưới `_cfg_lock` (không reload scheduler, không spam log), đồng bộ cả `manual_d3` / `manual_b10` / `manual_c10` / `default_shift_staff` / `default_equipment_status`.
+  2. `ui/app.js`: Gắn `input` (debounce `300ms`), `change`/`blur` (lưu ngay), lưu ngay khi thêm/ẩn/xóa ô nhập tay, và flush pending timer khi chuyển subtab/trang, kèm nhãn trạng thái `✓ Đã tự lưu HH:MM:SS`.
+- **Quy tắc khóa:** Giữ nguyên `save_cv4_manual_cells` trong `app_desktop.py` và cơ chế `_cv4ManualSaveTimer` / `_cv4FlushPending` trong `ui/app.js`.
+
 ## [31-12-2026] CV3.3 PMIS báo `Timeout 30000ms exceeded` dù đã lưu thành công (`webform_filler.py / run_cv3_3_pmis`)
 - **Triệu chứng:** Khi chạy tự động CV3.3 (`auto_submit=true`) trên `qlkt.vnpd.vn`, Dashboard báo `Lỗi: : Timeout 30000ms exceeded.` dù máy chủ PMIS đã lưu xong số liệu (`Ghi thành công!`).
 - **Nguyên nhân gốc:** Hàm `PrimeFaces.widget.DataTable.updateRow()` trên `qlkt.vnpd.vn` dùng `g.replaceWith(a); h.replaceWith(f);` khi cập nhật dòng vừa lưu làm **mất thuộc tính `data-ri`** trên thẻ `<tr>`. Lệnh `wait_for_function` cũ chỉ tìm `tr[data-ri='${ri}']` nên luôn trả về `null` và kẹt đủ 30 giây.

@@ -678,6 +678,57 @@ class DesktopAPI:
         self._log("[✓] Đã lưu cấu hình hệ thống an toàn (Atomic Write) và đồng bộ lịch chạy.")
         return {"ok": True, "message": "Đã lưu cấu hình thành công!", "dashboard": self._build_dashboard_payload()}
 
+    # @FIXED [31-12-2026]: Tự động lưu tức thì các ô số liệu nhập tay CV4.1/4.2 xuống config.json mà không cần bấm Đọc Sheet & Tạo tin nhắn xem trước - TUYỆT ĐỐI KHÔNG XÓA LOGIC NÀY
+    def save_cv4_manual_cells(
+        self,
+        sub_key: str,
+        manual_cells: dict,
+        visible_manual_cells: Optional[List[str]] = None,
+    ) -> dict:
+        """Tự động lưu tức thì các ô số liệu nhập tay của CV4.1 & CV4.2 (atomic write, không reload scheduler, không spam log)."""
+        if not auth_manager.has_permission(self._current_role, "manage_tasks"):
+            return {"ok": False, "message": "Không có quyền cập nhật số liệu nhập tay."}
+        if sub_key not in ("khung_0730", "khung_1630"):
+            return {"ok": False, "message": "Mục công việc không hợp lệ."}
+
+        with self._cfg_lock:
+            tasks = self._config.setdefault("zalo_config", {}).setdefault("tasks", {})
+            if sub_key not in tasks:
+                return {"ok": False, "message": "Không tìm thấy cấu hình mục chọn."}
+
+            t = tasks[sub_key]
+            clean_mc: Dict[str, str] = {}
+            if isinstance(manual_cells, dict):
+                for k, v in manual_cells.items():
+                    code = str(k).strip().upper()
+                    val = str(v if v is not None else "").strip()
+                    if code and val != "":
+                        clean_mc[code] = val
+
+            t["manual_cells"] = clean_mc
+            if isinstance(visible_manual_cells, list):
+                t["visible_manual_cells"] = [
+                    str(x).strip().upper() for x in visible_manual_cells if str(x).strip()
+                ]
+
+            if sub_key == "khung_0730":
+                t["manual_d3"] = clean_mc.get("D3", "")
+                t["default_shift_staff"] = clean_mc.get("O3", "")
+                t["default_equipment_status"] = clean_mc.get("P3", "bình thường")
+            else:
+                t["manual_b10"] = clean_mc.get("B10", "")
+                t["manual_c10"] = clean_mc.get("C10", "")
+                t["default_shift_staff"] = clean_mc.get("H10", "")
+                t["default_equipment_status"] = clean_mc.get("I10", "Bình thường")
+
+            atomic_write_json(get_config_path(), self._config)
+
+        return {
+            "ok": True,
+            "saved_at": datetime.now().strftime("%H:%M:%S"),
+            "manual_cells": clean_mc,
+        }
+
     def toggle_group_auto(self, group_key: str, enabled: bool) -> dict:
         if not auth_manager.has_permission(self._current_role, "manage_tasks"):
             return {"ok": False, "message": "Không có quyền thay đổi chế độ tự động."}

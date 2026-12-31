@@ -35,6 +35,18 @@
     dirty: false,
   };
 
+  // Timer & flush handler cho tự động lưu tức thì các ô nhập tay CV4.1 / CV4.2 (tránh rò rỉ timer)
+  let _cv4ManualSaveTimer = null;
+  let _cv4FlushPending = null;
+  let _cv4SaveSeq = 0;
+
+  function _clearCv4ManualSaveTimer() {
+    if (_cv4ManualSaveTimer !== null) {
+      clearTimeout(_cv4ManualSaveTimer);
+      _cv4ManualSaveTimer = null;
+    }
+  }
+
   const PAGE_META = {
     dashboard: ['Dashboard Quản Lý Tổng Quan', 'Theo dõi trạng thái thời gian thực và điều khiển các công việc tự động hóa'],
     cv1: ['Công Việc 1: Gửi Email Báo Cáo', 'Tự động tìm file từ Google Drive / máy tính, kiểm tra Excel và gửi qua OWA Chrome'],
@@ -763,6 +775,9 @@
 
   /* ==================== CV4: ZALO (4.1, 4.2 & MỚI 4.3) ==================== */
   function renderCV4(root) {
+    _clearCv4ManualSaveTimer();
+    _cv4FlushPending = null;
+
     const zc = state.config.zalo_config;
     const activeKey = state.subtabs.cv4;
     const t = zc.tasks[activeKey];
@@ -826,7 +841,10 @@
           <div class="field"><label>Người nhận / Nhóm Zalo (ngăn cách dấu chấm phẩy ;)</label><input type="text" id="cv4-rcps" value="${esc(t.recipient_name || (t.recipients || []).join('; '))}" /></div>
           <div class="field full">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:6px">
-              <label>Giá trị nhập tay ghi đè ô Sheet (để trống = lấy tự động từ Google Sheet)</label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <label style="margin:0">Giá trị nhập tay ghi đè ô Sheet (để trống = lấy tự động từ Google Sheet)</label>
+                <span id="cv4-manual-save-status" style="font-size:11.5px;font-weight:600;color:var(--color-muted-foreground)">Tự động lưu tức thì</span>
+              </div>
               <div style="display:flex;gap:6px;align-items:center">
                 <select id="cv4-add-cell-sel" style="width:190px;padding:4px 8px;font-size:12px">
                   <option value="">+ Thêm ô nhập tay...</option>
@@ -950,13 +968,67 @@
     };
     window._collectCurrentPage = collectCV4;
 
+    const setManualSaveStatus = (text, color) => {
+      const el = document.getElementById('cv4-manual-save-status');
+      if (el && state.page === 'cv4' && state.subtabs.cv4 === activeKey) {
+        el.textContent = text;
+        el.style.color = color || 'var(--color-muted-foreground)';
+      }
+    };
+
+    const persistManualCellsNow = async () => {
+      if (is43 || !api() || typeof api().save_cv4_manual_cells !== 'function') return;
+      _clearCv4ManualSaveTimer();
+      collectCV4();
+      const snapKey = activeKey;
+      const snapMc = { ...(t.manual_cells || {}) };
+      const snapVis = Array.isArray(t.visible_manual_cells) ? [...t.visible_manual_cells] : [];
+      const seq = ++_cv4SaveSeq;
+      setManualSaveStatus('Đang tự lưu...', 'var(--color-muted-foreground)');
+      try {
+        const res = await api().save_cv4_manual_cells(snapKey, snapMc, snapVis);
+        if (seq !== _cv4SaveSeq) return;
+        if (res && res.ok) {
+          setManualSaveStatus(`✓ Đã tự lưu ${res.saved_at || ''}`.trim(), 'var(--color-primary)');
+        } else {
+          setManualSaveStatus(`Lỗi lưu: ${(res && res.message) || 'Không rõ'}`, 'var(--color-destructive)');
+        }
+      } catch (err) {
+        if (seq !== _cv4SaveSeq) return;
+        setManualSaveStatus('Lỗi tự lưu cấu hình', 'var(--color-destructive)');
+      }
+    };
+
+    const scheduleManualCellsSave = () => {
+      if (is43) return;
+      collectCV4();
+      setManualSaveStatus('Đang tự lưu...', 'var(--color-muted-foreground)');
+      _clearCv4ManualSaveTimer();
+      _cv4ManualSaveTimer = setTimeout(() => {
+        _cv4ManualSaveTimer = null;
+        persistManualCellsNow();
+      }, 300);
+    };
+
+    if (!is43) {
+      _cv4FlushPending = () => {
+        if (_cv4ManualSaveTimer !== null) {
+          _clearCv4ManualSaveTimer();
+          persistManualCellsNow();
+        }
+      };
+    }
+
     root.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => {
+      if (_cv4FlushPending) _cv4FlushPending();
       collectCV4(); state.subtabs.cv4 = b.getAttribute('data-sub'); renderCV4(root);
     }));
     document.getElementById('cv4-parent-auto').addEventListener('click', (e) => {
+      _clearCv4ManualSaveTimer();
       zc.auto_enabled = !zc.auto_enabled; e.currentTarget.classList.toggle('on', zc.auto_enabled); saveAllConfig(true);
     });
     document.getElementById('cv4-sub-auto').addEventListener('click', (e) => {
+      _clearCv4ManualSaveTimer();
       t.enabled = !t.enabled; if (t.enabled && !zc.auto_enabled) zc.auto_enabled = true;
       e.currentTarget.classList.toggle('on', t.enabled); document.getElementById('cv4-parent-auto').classList.toggle('on', zc.auto_enabled);
       saveAllConfig(true);
@@ -970,12 +1042,21 @@
         const r = await api().browse_path('excel'); if (r.ok && r.path) document.getElementById('cv43-local').value = r.path;
       });
     } else {
+      root.querySelectorAll('[data-cell-input]').forEach((inp) => {
+        inp.addEventListener('input', scheduleManualCellsSave);
+        inp.addEventListener('change', () => { persistManualCellsNow(); });
+        inp.addEventListener('blur', () => {
+          if (_cv4ManualSaveTimer !== null) persistManualCellsNow();
+        });
+      });
+
       const addSel = document.getElementById('cv4-add-cell-sel');
       if (addSel) addSel.addEventListener('change', () => {
         const code = addSel.value;
         if (!code) return;
         collectCV4();
         if (!t.visible_manual_cells.includes(code)) t.visible_manual_cells.push(code);
+        persistManualCellsNow();
         renderCV4(root);
       });
       root.querySelectorAll('[data-remove-cell]').forEach((btn) => btn.addEventListener('click', () => {
@@ -983,17 +1064,21 @@
         collectCV4();
         t.visible_manual_cells = (t.visible_manual_cells || []).filter((x) => x !== code);
         if (t.manual_cells) delete t.manual_cells[code];
+        persistManualCellsNow();
         renderCV4(root);
       }));
       const clrBtn = document.getElementById('cv4-clear-manual');
       if (clrBtn) clrBtn.addEventListener('click', () => {
         collectCV4();
         t.manual_cells = {};
+        root.querySelectorAll('[data-cell-input]').forEach((inp) => { inp.value = ''; });
+        persistManualCellsNow();
         renderCV4(root);
       });
     }
 
     document.getElementById('cv4-btn-check').addEventListener('click', async () => {
+      _clearCv4ManualSaveTimer();
       collectCV4(); await saveAllConfig(true);
       const r = await api().check_task('cv4', activeKey);
       toast(r.message, r.ok ? 'info' : 'error');
@@ -1006,6 +1091,7 @@
       }, 2200);
     });
     document.getElementById('cv4-btn-send').addEventListener('click', async () => {
+      _clearCv4ManualSaveTimer();
       collectCV4(); await saveAllConfig(true);
       if (!window.confirm(`Xác nhận gửi báo cáo Zalo ngay cho ${t.name}?`)) return;
       const r = await api().run_task('cv4', activeKey);
@@ -1369,6 +1455,7 @@
 
   /* ==================== SAVE & POLLING ==================== */
   async function saveAllConfig(silent = false) {
+    _clearCv4ManualSaveTimer();
     if (typeof window._collectCurrentPage === 'function') {
       try { window._collectCurrentPage(); } catch (_) {}
     }
@@ -1462,6 +1549,7 @@
   function bindGlobalEvents() {
     document.querySelectorAll('#sidebar-nav .nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (_cv4FlushPending) _cv4FlushPending();
         if (typeof window._collectCurrentPage === 'function') {
           try { window._collectCurrentPage(); } catch (_) {}
         }
